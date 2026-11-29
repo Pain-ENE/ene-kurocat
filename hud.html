@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KuroCat Key HUD</title>
+  </head>
+  <body>
+    <div id="hud-stage" class="hud-stage is-hidden" aria-live="polite">
+      <div id="hud-surface" class="hud-surface">
+        <div id="hud-pill-row" class="hud-pill-row">
+          <div id="hud-keycaps" class="hud-keycaps"></div>
+          <div id="hud-action-badge" class="hud-action-badge hidden"></div>
+          <div id="hud-hold-ring-wrap" class="hud-hold-ring-wrap hidden" aria-hidden="true">
+            <svg class="hud-hold-ring" width="18" height="18" viewBox="0 0 20 20">
+              <circle class="hud-hold-track" cx="10" cy="10" r="7.5" />
+              <circle id="hud-hold-progress" class="hud-hold-progress" cx="10" cy="10" r="7.5" />
+            </svg>
+          </div>
+        </div>
+        <div id="hud-sheet" class="hud-sheet hidden">
+          <div class="hud-sheet-header">
+            <div class="hud-sheet-title-group">
+              <span id="hud-app-pill" class="hud-app-pill">macOS</span>
+              <span id="hud-combo-subtitle" class="hud-combo-subtitle">长按快捷键速查</span>
+            </div>
+            <span id="hud-pc-map-tip" class="hud-pc-map-tip">机械键盘映射已识别</span>
+          </div>
+          <div id="hud-shortcut-grid" class="hud-shortcut-grid"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/hudMain.ts"></script>
+  </body>
+</html>

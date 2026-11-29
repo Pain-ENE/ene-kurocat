@@ -1,7 +1,20 @@
+import { invoke } from '@tauri-apps/api/core';
 import purrMp3Url from './assets/audio/purr.mp3?url';
 import tailPokeYowlMp3Url from './assets/audio/tail_poke_yowl.mp3?url';
 import handoverYowlMp3Url from './assets/audio/handover_yowl.mp3?url';
 import siameseYowl from './handoverLite/yowl.json';
+
+let lastSelfAudioPingMs = 0;
+function notifySelfAudioPlaying(durationMs: number): void {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (now - lastSelfAudioPingMs < 650 && durationMs <= 1200) return;
+  lastSelfAudioPingMs = now;
+  try {
+    void invoke('notify_self_audio', { durationMs }).catch(() => {});
+  } catch {
+    // Ignore outside Tauri IPC
+  }
+}
 
 export type TypingSoundSlot =
   | 'k0'
@@ -901,6 +914,7 @@ class CatAudio {
       };
 
       src.start();
+      notifySelfAudioPlaying(Math.ceil((buf.duration / Math.max(0.5, playbackRate)) * 1000) + 180);
     } catch {
       // Never throw on macOS WKWebView / Linux WebKitGTK / missing audio hardware
     }
@@ -995,6 +1009,7 @@ class CatAudio {
       if (target > 0.01) {
         this.startPurrLoopIfNeeded(this.ctx, wasSilent);
         this.applyPurrParams(this.ctx, target, tone, 0.14);
+        notifySelfAudioPlaying(2200);
       } else {
         this.applyPurrParams(this.ctx, 0, tone, 0.22);
         this.clearPurrStopTimer();
@@ -1070,6 +1085,7 @@ class CatAudio {
       ng.connect(out);
       src.start(sneezeT);
       src.stop(sneezeT + 0.14);
+      notifySelfAudioPlaying(650);
       src.onended = () => {
         try {
           src.disconnect();

@@ -216,6 +216,81 @@ pub fn frontmost_is_remote_desktop() -> bool {
     })
 }
 
+/// Returns `(bundle_id, localized_name)` of the frontmost macOS application at near-zero cost.
+pub fn frontmost_app_info() -> (String, String) {
+    use objc2::msg_send;
+    use objc2::rc::autoreleasepool;
+    use objc2::runtime::{AnyClass, AnyObject};
+
+    autoreleasepool(|_| unsafe {
+        let Some(cls) = AnyClass::get(c"NSWorkspace") else {
+            return (String::new(), String::new());
+        };
+        let ws: *mut AnyObject = msg_send![cls, sharedWorkspace];
+        if ws.is_null() {
+            return (String::new(), String::new());
+        }
+        let app: *mut AnyObject = msg_send![ws, frontmostApplication];
+        if app.is_null() {
+            return (String::new(), String::new());
+        }
+        let bid_obj: *const NSString = msg_send![app, bundleIdentifier];
+        let name_obj: *const NSString = msg_send![app, localizedName];
+        let bid = if !bid_obj.is_null() {
+            (*bid_obj).to_string()
+        } else {
+            String::new()
+        };
+        let name = if !name_obj.is_null() {
+            (*name_obj).to_string()
+        } else {
+            String::new()
+        };
+        (bid, name)
+    })
+}
+
+/// Configures the click-through Apple-HIG Key & Shortcut HUD overlay window at bottom-center
+/// of the target display's `visibleFrame`, floating cleanly across all Spaces without stealing focus.
+pub fn configure_and_place_hud(window: &WebviewWindow, preferred: Option<&str>) {
+    let window = window.clone();
+    let preferred = preferred.map(str::to_owned);
+    let _ = window.clone().run_on_main_thread(move || {
+        let _ = with_native_window(&window, |mtm, native| {
+            let mut behavior = native.collectionBehavior();
+            behavior.remove(Behavior::MoveToActiveSpace | Behavior::Managed | Behavior::Transient);
+            behavior.insert(Behavior::CanJoinAllSpaces | Behavior::Stationary);
+            behavior.remove(
+                Behavior::FullScreenPrimary
+                    | Behavior::FullScreenAuxiliary
+                    | Behavior::FullScreenNone,
+            );
+            if objc2::available!(macos = 13.0) {
+                behavior.remove(Behavior::Primary | Behavior::Auxiliary);
+                behavior.insert(Behavior::CanJoinAllApplications);
+            } else {
+                behavior.insert(Behavior::FullScreenAuxiliary);
+            }
+            native.setCollectionBehavior(behavior);
+            native.setLevel(NSStatusWindowLevel);
+            native.setIgnoresMouseEvents(true);
+
+            let connected = displays(mtm);
+            if let Some(display) = target_display(&connected, preferred.as_deref()) {
+                let vis = display.visible_frame;
+                let hud_w = 560.0_f64.min((vis.size.width - 24.0).max(320.0));
+                let hud_h = 310.0_f64;
+                let x = vis.origin.x + (vis.size.width - hud_w) * 0.5;
+                let y = vis.origin.y + 18.0;
+                native.setFrame_display(
+                    NSRect::new(NSPoint::new(x, y), NSSize::new(hud_w, hud_h)),
+                    true,
+                );
+            }
+        });
+    });
+}
+
 /// Smoothly yields KuroCat from `NSStatusWindowLevel` down to `NSNormalWindowLevel` while a
 /// Remote Desktop app is active, then restores `NSStatusWindowLevel` when switching away (#40).
 pub fn set_yielded_below_remote_desktop(window: &WebviewWindow, yielded: bool) {
@@ -315,6 +390,9 @@ pub fn restore_pinned_position(app: &AppHandle) {
             place(&window, Some(id));
         }
     }
+    if let Some(hud) = app.get_webview_window("hud") {
+        configure_and_place_hud(&hud, preferred.as_deref());
+    }
 }
 
 pub fn handle_display_menu(app: &AppHandle, item_id: &str) {
@@ -330,6 +408,9 @@ pub fn handle_display_menu(app: &AppHandle, item_id: &str) {
         if !place(&window, Some(id)) {
             return;
         }
+    }
+    if let Some(hud) = app.get_webview_window("hud") {
+        configure_and_place_hud(&hud, preferred.as_deref());
     }
     let position = window.outer_position().ok();
     let state = app.state::<AppState>();

@@ -24,6 +24,9 @@ interface AppSettings {
   yieldOnFullscreen?: boolean;
   clickThroughLocked: boolean;
   showKeyBubbles: boolean;
+  keyHudEnabled?: boolean;
+  shortcutHintsEnabled?: boolean;
+  musicMode?: 'auto' | 'on' | 'off';
   soundEnabled: boolean;
   idlePurrEnabled?: boolean;
   typingSoundEnabled?: boolean;
@@ -150,6 +153,9 @@ let settings: AppSettings = {
   yieldOnFullscreen: false,
   clickThroughLocked: false,
   showKeyBubbles: true,
+  keyHudEnabled: true,
+  shortcutHintsEnabled: true,
+  musicMode: 'auto',
   soundEnabled: true,
   idlePurrEnabled: false,
   typingSoundEnabled: false,
@@ -159,7 +165,7 @@ let settings: AppSettings = {
   pauseHotkey: 'Alt+Shift+P',
   autostart: true,
   autostartAdmin: false,
-  catBreed: 'black',
+  catBreed: 'ene',
   laoWuHandover: true,
   mcpEnabled: true,
   mcpPort: 27420,
@@ -183,7 +189,7 @@ let settings: AppSettings = {
   gamepadMode: 'auto',
   eyeGazeMode: 'screen',
   fpsCap: 0,
-  language: 'auto',
+  language: 'zh-CN',
   treatFlavor: 'tuna',
   treatFedCount: 0,
 };
@@ -380,6 +386,11 @@ function switchTab(nextTab: MenuTabId): void {
 
 function renderFooterUpdateState(customLabel?: string, ready = false): void {
   const hint = document.getElementById('update-hint');
+  if (btnCheckUpdateEl && hint) {
+    btnCheckUpdateEl.disabled = true;
+    hint.textContent = `ENE · v${currentAppVersion}`;
+    return;
+  }
   const isReady = ready || Boolean(cachedUpdateInfo?.hasUpdate);
   if (btnCheckUpdateEl) {
     btnCheckUpdateEl.classList.toggle('update-ready', isReady);
@@ -489,7 +500,7 @@ function renderBreedPills(): void {
 
     const swatch = document.createElement('span');
     swatch.className = 'breed-swatch';
-    swatch.style.background = cat.furColor || cat.accentColor || '#c8f538';
+    swatch.style.background = cat.furColor || cat.accentColor || '#0A84FF';
     btn.appendChild(swatch);
 
     const text = document.createElement('span');
@@ -505,7 +516,7 @@ function renderBreedPills(): void {
       btn.appendChild(dot);
     }
 
-    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
+    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#0A84FF');
     btn.style.setProperty('--pill-accent', accent);
     const isActive = cat.id === settings.catBreed;
     btn.classList.toggle('active', isActive);
@@ -597,6 +608,8 @@ function syncUI(): void {
 
   setToggleSwitch('sw-privacy', settings.privacyPasswordGuard !== false);
   setToggleSwitch('sw-bubbles', settings.showKeyBubbles);
+  setToggleSwitch('sw-key-hud', settings.keyHudEnabled !== false);
+  setToggleSwitch('sw-shortcut-hints', settings.shortcutHintsEnabled !== false);
   setToggleSwitch('sw-lock', settings.clickThroughLocked);
   setToggleSwitch('sw-sound', settings.soundEnabled);
   setToggleSwitch('sw-idle-purr', Boolean(settings.idlePurrEnabled));
@@ -776,14 +789,29 @@ function syncUI(): void {
     btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
   });
 
-  const isDafeiyu = settings.catBreed === 'dafeiyu';
-  document.getElementById('style-card')?.classList.toggle('hidden', isDafeiyu);
-  document.getElementById('render-mode-row')?.classList.toggle('hidden', isDafeiyu);
-  document.getElementById('treat-card')?.classList.toggle('hidden', isDafeiyu);
+  const isHumanoid = settings.catBreed === 'dafeiyu' || settings.catBreed === 'ene';
+  const isEne = settings.catBreed === 'ene';
+  document.getElementById('style-card')?.classList.toggle('hidden', isHumanoid);
+  document.getElementById('render-mode-row')?.classList.toggle('hidden', isHumanoid);
+  document.getElementById('treat-card')?.classList.toggle('hidden', isHumanoid);
+  document.getElementById('sw-switch-animation')?.classList.toggle('hidden', isHumanoid);
+  document.getElementById('sw-sound')?.classList.toggle('hidden', isHumanoid);
+  document.getElementById('sw-idle-purr')?.classList.toggle('hidden', isHumanoid);
+  document.getElementById('peripherals-card')?.classList.toggle('hidden', isEne && !isMacPlatform());
+  document.querySelector<HTMLElement>('#peripherals-card .tail-section')?.classList.toggle('hidden', isEne);
+  document.querySelector<HTMLElement>('#peripherals-card .card-divider')?.classList.toggle('hidden', isEne);
   const collarRowEl = document.getElementById('collar-row');
   if (collarRowEl) {
-    collarRowEl.classList.toggle('hidden', renderMode === '2d' || isDafeiyu);
+    collarRowEl.classList.toggle('hidden', renderMode === '2d' || isHumanoid);
   }
+
+  const musicMode =
+    settings.musicMode === 'on' || settings.musicMode === 'off'
+      ? settings.musicMode
+      : 'auto';
+  document.querySelectorAll<HTMLButtonElement>('[data-musicmode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.musicmode === musicMode);
+  });
 
   const headphoneMode =
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
@@ -794,7 +822,7 @@ function syncUI(): void {
   });
   const headphoneRowEl = document.getElementById('headphone-row');
   if (headphoneRowEl) {
-    headphoneRowEl.classList.toggle('hidden', isDafeiyu);
+    headphoneRowEl.classList.toggle('hidden', isHumanoid);
   }
 
   const tabletMode =
@@ -806,7 +834,7 @@ function syncUI(): void {
   });
   const tabletRowEl = document.getElementById('tablet-row');
   if (tabletRowEl) {
-    tabletRowEl.classList.toggle('hidden', isDafeiyu);
+    tabletRowEl.classList.toggle('hidden', isHumanoid);
   }
 
   const gamepadMode =
@@ -821,17 +849,17 @@ function syncUI(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-eyegazemode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.eyegazemode === eyeGazeMode);
   });
-  document.getElementById('eye-gaze-row')?.classList.toggle('hidden', isDafeiyu);
-  document.getElementById('eye-gaze-divider')?.classList.toggle('hidden', isDafeiyu);
+  document.getElementById('eye-gaze-row')?.classList.toggle('hidden', isHumanoid);
+  document.getElementById('eye-gaze-divider')?.classList.toggle('hidden', isHumanoid);
   const gamepadRowEl = document.getElementById('gamepad-row');
   if (gamepadRowEl) {
-    gamepadRowEl.classList.toggle('hidden', isDafeiyu);
+    gamepadRowEl.classList.toggle('hidden', isHumanoid);
   }
 
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
     headerEl.textContent = formatHeaderCatName(activeCat);
-    headerEl.style.color = activeCat.accentColor || '#c8f538';
+    headerEl.style.removeProperty('color');
   }
 
   if (!updateBusy) {
@@ -1056,11 +1084,16 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-breed], [data-rendermode], [data-collar], [data-musicmode], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
     void initReadyPromise.then(() => {
+      const musicAttr = target.dataset.musicmode;
+      if (musicAttr === 'auto' || musicAttr === 'on' || musicAttr === 'off') {
+        void applySettingsPatch({ musicMode: musicAttr });
+        return;
+      }
       const treatFlavorAttr = target.dataset.treatflavor;
       if (
         treatFlavorAttr === 'tuna' ||
@@ -1181,6 +1214,12 @@ async function bootstrap(): Promise<void> {
           break;
         case 'toggle-bubbles':
           void applySettingsPatch({ showKeyBubbles: !settings.showKeyBubbles });
+          break;
+        case 'toggle-key-hud':
+          void applySettingsPatch({ keyHudEnabled: !(settings.keyHudEnabled !== false) });
+          break;
+        case 'toggle-shortcut-hints':
+          void applySettingsPatch({ shortcutHintsEnabled: !(settings.shortcutHintsEnabled !== false) });
           break;
         case 'toggle-lock':
           void applySettingsPatch({ clickThroughLocked: !settings.clickThroughLocked });

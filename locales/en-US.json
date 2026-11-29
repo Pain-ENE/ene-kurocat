@@ -172,9 +172,19 @@
     "treat_flavor_tuna": "Tuna",
     "treat_flavor_chicken": "Chicken",
     "treat_flavor_salmon": "Salmon",
-    "treat_flavor_bonito": "Bonito"
+    "treat_flavor_bonito": "Bonito",
+    "music_mode": "🎵 Music Groove",
+    "music_auto": "Auto",
+    "music_on": "Always",
+    "music_off": "Off",
+    "music_hint": "Detects Apple Music / Spotify / system music playback and animates ENE's headphones",
+    "key_hud": "⌘ Held-Key HUD (Apple Design)",
+    "key_hud_hint": "Shows live held ⌘ / ⌥ / ⌃ / ⇧ keys and mechanical keyboard physical origin",
+    "shortcut_hints": "✨ Long-Press Shortcut Hints",
+    "shortcut_hints_hint": "Hold any modifier key for 0.38s to reveal likely macOS shortcuts for the active app"
   },
   "breeds": {
+    "ene": "🩵 ENE · Takane",
     "black": "Black Cat",
     "ragdoll": "Ragdoll",
     "orange-tabby": "Orange Tabby",

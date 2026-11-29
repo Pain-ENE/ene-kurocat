@@ -85,6 +85,9 @@ interface AppSettings {
   language?: string;
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
+  keyHudEnabled?: boolean;
+  shortcutHintsEnabled?: boolean;
+  musicMode?: 'auto' | 'on' | 'off';
 }
 
 type InputEvent =
@@ -183,7 +186,7 @@ let settings: AppSettings = {
   pauseHotkey: 'Alt+Shift+P',
   autostart: false,
   autostartAdmin: false,
-  catBreed: 'black',
+  catBreed: 'ene',
   laoWuHandover: true,
   mcpEnabled: true,
   mcpPort: 27420,
@@ -204,9 +207,12 @@ let settings: AppSettings = {
   gamepadMode: 'auto',
   eyeGazeMode: 'screen',
   fpsCap: 0,
-  language: 'auto',
+  language: 'zh-CN',
   treatFlavor: 'tuna',
   treatFedCount: 0,
+  keyHudEnabled: true,
+  shortcutHintsEnabled: true,
+  musicMode: 'auto',
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -383,7 +389,7 @@ function handleTreatEngineUpdate(source: '2d' | '3d', st: TreatStatusSnapshot): 
 }
 
 function startTreatModeDesktop(flavor?: string): void {
-  if (privacyActive || settings.catBreed === 'dafeiyu') {
+  if (privacyActive || settings.catBreed === 'dafeiyu' || settings.catBreed === 'ene') {
     void invoke('set_treat_active', { active: false }).catch(() => {});
     return;
   }
@@ -433,6 +439,22 @@ let gameActive = false;
 let gpuEcoActive = false;
 let tabletActive = false;
 let gamepadActive = false;
+let musicBackendActive = false;
+let musicBackendPaused = false;
+let musicBackendPlayer: string | null = null;
+let musicBackendTitle: string | null = null;
+
+function isEffectiveMusicActive(): boolean {
+  const mode = settings.musicMode === 'on' || settings.musicMode === 'off' ? settings.musicMode : 'auto';
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
+  return musicBackendActive;
+}
+
+function isEffectiveMusicPaused(): boolean {
+  const mode = settings.musicMode === 'on' || settings.musicMode === 'off' ? settings.musicMode : 'auto';
+  return mode === 'auto' && !musicBackendActive && musicBackendPaused;
+}
 
 const agentCompanion = new AgentCompanionController({
   bubbleEl: agentBubbleEl,
@@ -543,18 +565,18 @@ function schedule3dDisposeIf2D(): void {
 }
 
 function shouldWearHeadphonesNow(): boolean {
-  if (settings.catBreed === 'dafeiyu') return false;
+  if (settings.catBreed === 'dafeiyu' || settings.catBreed === 'ene') return false;
   const hm: HeadphoneMode =
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
       ? settings.headphoneMode
       : 'off';
   if (hm === 'on') return true;
-  if (hm === 'off') return false;
-  return gameActive || gamepadActive;
+  if (hm === 'off') return isEffectiveMusicActive();
+  return gameActive || gamepadActive || isEffectiveMusicActive();
 }
 
 function shouldUseTabletNow(): boolean {
-  if (settings.catBreed === 'dafeiyu') return false;
+  if (settings.catBreed === 'dafeiyu' || settings.catBreed === 'ene') return false;
   const tm =
     settings.tabletMode === 'mouse' || settings.tabletMode === 'tablet'
       ? settings.tabletMode
@@ -565,7 +587,7 @@ function shouldUseTabletNow(): boolean {
 }
 
 function shouldUseGamepadNow(): boolean {
-  if (settings.catBreed === 'dafeiyu') return false;
+  if (settings.catBreed === 'dafeiyu' || settings.catBreed === 'ene') return false;
   const gm =
     settings.gamepadMode === 'off' || settings.gamepadMode === 'on'
       ? settings.gamepadMode
@@ -579,6 +601,7 @@ function wants3DNow(): boolean {
   return (
     settings.renderMode !== '2d' &&
     settings.catBreed !== 'dafeiyu' &&
+    settings.catBreed !== 'ene' &&
     !tailPickerOpen &&
     !isWin7Ulw &&
     !webgl3dUnavailable
@@ -754,7 +777,7 @@ function renderBreedPills(): void {
     const label = formatBreedPillLabel(cat);
     btn.textContent = label;
     btn.title = label;
-    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
+    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#0A84FF');
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
     breedPillsEl.appendChild(btn);
@@ -848,6 +871,8 @@ function syncMenuUI(): void {
   };
   setCheck('chk-privacy', settings.privacyPasswordGuard !== false);
   setCheck('chk-bubbles', settings.showKeyBubbles);
+  setCheck('chk-key-hud', settings.keyHudEnabled !== false);
+  setCheck('chk-shortcut-hints', settings.shortcutHintsEnabled !== false);
   setCheck('chk-lock', settings.clickThroughLocked);
   setCheck('chk-sound', settings.soundEnabled);
   setCheck('chk-idle-purr', Boolean(settings.idlePurrEnabled));
@@ -928,22 +953,30 @@ function syncMenuUI(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-collar]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.collar === collarColor);
   });
-  const isDafeiyu = settings.catBreed === 'dafeiyu';
-  if (isDafeiyu && treatModeActive) {
+  const isHumanoid = settings.catBreed === 'dafeiyu' || settings.catBreed === 'ene';
+  if (isHumanoid && treatModeActive) {
     cleanupTreatModeDesktop(true);
   }
   const legacyTreatBtnEl = document.getElementById('btn-legacy-feed-treat');
   if (legacyTreatBtnEl) {
-    legacyTreatBtnEl.classList.toggle('hidden', isDafeiyu);
+    legacyTreatBtnEl.classList.toggle('hidden', isHumanoid);
   }
   const renderModeRowEl = document.getElementById('render-mode-row');
   if (renderModeRowEl) {
-    renderModeRowEl.classList.toggle('hidden', isDafeiyu);
+    renderModeRowEl.classList.toggle('hidden', isHumanoid);
   }
   const collarRowEl = document.getElementById('collar-row');
   if (collarRowEl) {
-    collarRowEl.classList.toggle('hidden', renderMode === '2d' || isDafeiyu);
+    collarRowEl.classList.toggle('hidden', renderMode === '2d' || isHumanoid);
   }
+
+  const musicMode =
+    settings.musicMode === 'on' || settings.musicMode === 'off'
+      ? settings.musicMode
+      : 'auto';
+  document.querySelectorAll<HTMLButtonElement>('[data-musicmode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.musicmode === musicMode);
+  });
 
   const headphoneMode: HeadphoneMode =
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
@@ -954,7 +987,7 @@ function syncMenuUI(): void {
   });
   const headphoneRowEl = document.getElementById('headphone-row');
   if (headphoneRowEl) {
-    headphoneRowEl.classList.toggle('hidden', settings.catBreed === 'dafeiyu');
+    headphoneRowEl.classList.toggle('hidden', isHumanoid);
   }
 
   const tabletMode =
@@ -966,7 +999,7 @@ function syncMenuUI(): void {
   });
   const tabletRowEl = document.getElementById('tablet-row');
   if (tabletRowEl) {
-    tabletRowEl.classList.toggle('hidden', settings.catBreed === 'dafeiyu');
+    tabletRowEl.classList.toggle('hidden', isHumanoid);
   }
 
   const gamepadMode =
@@ -983,22 +1016,24 @@ function syncMenuUI(): void {
   });
   const eyeGazeRowEl = document.getElementById('eye-gaze-row');
   if (eyeGazeRowEl) {
-    eyeGazeRowEl.classList.toggle('hidden', settings.catBreed === 'dafeiyu');
+    eyeGazeRowEl.classList.toggle('hidden', isHumanoid);
   }
   const gamepadRowEl = document.getElementById('gamepad-row');
   if (gamepadRowEl) {
-    gamepadRowEl.classList.toggle('hidden', settings.catBreed === 'dafeiyu');
+    gamepadRowEl.classList.toggle('hidden', isHumanoid);
   }
 
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
     headerEl.textContent = formatHeaderCatName(activeCat);
-    headerEl.style.color = activeCat.accentColor || '#c8f538';
+    headerEl.style.removeProperty('color');
   }
 
   const updateLabelEl = document.getElementById('update-btn-label');
   if (updateLabelEl) {
-    updateLabelEl.textContent = t('menu.check_update', { ver: appVersion }).replace(/\s*v[\d.]+$/i, '');
+    const button = updateLabelEl.closest('button');
+    if (button) button.disabled = true;
+    updateLabelEl.textContent = 'ENE';
   }
 
   const fpsCapNum = settings.fpsCap === 30 ? 30 : 0;
@@ -1028,6 +1063,7 @@ function syncMenuUI(): void {
     engine3d &&
     !engine3d.isContextLost() &&
     prevCatId !== 'dafeiyu' &&
+    prevCatId !== 'ene' &&
     activeCat
   ) {
     engine3d.transitionToSkin(activeCat, prevCatSkin ?? undefined);
@@ -1035,6 +1071,12 @@ function syncMenuUI(): void {
   appliedCatId = nextCatId;
   appliedCatSkin = activeCat ? { ...activeCat } : null;
 
+  engine.setMusicListening(
+    isEffectiveMusicActive(),
+    musicBackendPlayer,
+    isEffectiveMusicPaused(),
+    musicBackendTitle,
+  );
   engine.setHeadphones(shouldWearHeadphonesNow());
   engine.setTabletActive(shouldUseTabletNow());
   engine3d?.setTabletActive(shouldUseTabletNow());
@@ -2170,6 +2212,51 @@ async function bootstrap(): Promise<void> {
   }
 
   try {
+    const musicInit = await invoke<{
+      active?: boolean;
+      paused?: boolean;
+      player?: string | null;
+      title?: string | null;
+    }>('get_music_active');
+    musicBackendActive = Boolean(musicInit?.active);
+    musicBackendPaused = Boolean(musicInit?.paused);
+    musicBackendPlayer = musicInit?.player ?? null;
+    musicBackendTitle = musicInit?.title ?? null;
+    engine.setMusicListening(
+      isEffectiveMusicActive(),
+      musicBackendPlayer,
+      isEffectiveMusicPaused(),
+      musicBackendTitle,
+    );
+    const wearNow = shouldWearHeadphonesNow();
+    engine.setHeadphones(wearNow);
+    engine3d?.setHeadphones(wearNow);
+  } catch {
+    // non-Tauri or older backend
+  }
+
+  await listen<{
+    active?: boolean;
+    paused?: boolean;
+    player?: string | null;
+    title?: string | null;
+  }>('kuro-music-active', (ev) => {
+    musicBackendActive = Boolean(ev.payload?.active);
+    musicBackendPaused = Boolean(ev.payload?.paused);
+    musicBackendPlayer = ev.payload?.player ?? null;
+    musicBackendTitle = ev.payload?.title ?? null;
+    engine.setMusicListening(
+      isEffectiveMusicActive(),
+      musicBackendPlayer,
+      isEffectiveMusicPaused(),
+      musicBackendTitle,
+    );
+    const wearNow = shouldWearHeadphonesNow();
+    engine.setHeadphones(wearNow);
+    engine3d?.setHeadphones(wearNow);
+  });
+
+  try {
     tabletActive = await invoke<boolean>('get_tablet_active');
     const useTablet = shouldUseTabletNow();
     engine.setTabletActive(useTablet);
@@ -2737,9 +2824,15 @@ async function bootstrap(): Promise<void> {
 
   menuEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
+      '[data-action], [data-scale], [data-breed], [data-rendermode], [data-collar], [data-musicmode], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
     );
     if (!target) return;
+
+    const musicAttr = target.dataset.musicmode;
+    if (musicAttr === 'auto' || musicAttr === 'on' || musicAttr === 'off') {
+      void applySettingsPatch({ musicMode: musicAttr });
+      return;
+    }
 
     const fpsAttr = target.dataset.fpscap;
     if (fpsAttr === '0' || fpsAttr === '30') {
@@ -2856,6 +2949,12 @@ async function bootstrap(): Promise<void> {
         break;
       case 'toggle-bubbles':
         void applySettingsPatch({ showKeyBubbles: !settings.showKeyBubbles });
+        break;
+      case 'toggle-key-hud':
+        void applySettingsPatch({ keyHudEnabled: !(settings.keyHudEnabled !== false) });
+        break;
+      case 'toggle-shortcut-hints':
+        void applySettingsPatch({ shortcutHintsEnabled: !(settings.shortcutHintsEnabled !== false) });
         break;
       case 'toggle-lock':
         void applySettingsPatch({ clickThroughLocked: !settings.clickThroughLocked });

@@ -13,6 +13,7 @@ mod mac_keycodes;
 #[cfg(target_os = "macos")]
 mod macos_window;
 mod mcp;
+mod music_detect;
 mod obs;
 mod privacy;
 mod tray;
@@ -561,6 +562,19 @@ pub fn set_pet_visible(app: &AppHandle, visible: bool) {
             update_macos_window_visible_cache(false);
         }
     }
+
+    let (hud_want, paused_now) = {
+        let state = app.state::<AppState>();
+        let want = state.settings.lock().unwrap().key_hud_enabled;
+        (want, state.paused_guard.load(Ordering::Relaxed))
+    };
+    if let Some(hud) = app.get_webview_window("hud") {
+        if visible && hud_want && !paused_now {
+            let _ = hud.show();
+        } else if !visible || paused_now {
+            let _ = hud.hide();
+        }
+    }
 }
 
 pub fn set_pet_always_on_top_with_yield(
@@ -604,12 +618,152 @@ pub fn shutdown_pet_windows() {
         if let Some(w) = app.get_webview_window("live") {
             let _ = w.destroy();
         }
+        if let Some(h) = app.get_webview_window("hud") {
+            let _ = h.destroy();
+        }
     }
     #[cfg(windows)]
     if win_needs_win7_ulw() {
         win7_layered::shutdown();
     }
     release_single_instance_lock();
+}
+
+/// Synchronizes the Apple-HIG transparent click-through Held-Key & Shortcut Cheat-Sheet HUD window.
+pub fn sync_key_hud_window(app: &AppHandle, enabled: bool) {
+    if !enabled {
+        if let Some(w) = app.get_webview_window("hud") {
+            let _ = w.hide();
+        }
+        return;
+    }
+
+    if let Some(existing) = app.get_webview_window("hud") {
+        let _ = existing.set_ignore_cursor_events(true);
+        #[cfg(target_os = "macos")]
+        {
+            let disp = app
+                .state::<AppState>()
+                .settings
+                .lock()
+                .unwrap()
+                .display_id
+                .clone();
+            let app_m = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(h) = app_m.get_webview_window("hud") {
+                    macos_window::configure_and_place_hud(&h, disp.as_deref());
+                }
+            });
+        }
+        let _ = existing.show();
+        return;
+    }
+
+    let creating_flag = app.state::<AppState>().hud_creating.clone();
+    if creating_flag
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+
+    let app_c = app.clone();
+    std::thread::spawn(move || {
+        struct ResetFlag(Arc<AtomicBool>);
+        impl Drop for ResetFlag {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+        let _reset_guard = ResetFlag(creating_flag);
+
+        if APP_SHUTTING_DOWN.load(Ordering::Acquire) {
+            return;
+        }
+        let (want_hud, paused, disp_id) = {
+            let state = app_c.state::<AppState>();
+            let s = state.settings.lock().unwrap();
+            (
+                s.key_hud_enabled,
+                state.paused_guard.load(Ordering::Relaxed),
+                {
+                    #[cfg(target_os = "macos")]
+                    { s.display_id.clone() }
+                    #[cfg(not(target_os = "macos"))]
+                    { None::<String> }
+                },
+            )
+        };
+        if !want_hud || paused {
+            return;
+        }
+        if let Some(existing) = app_c.get_webview_window("hud") {
+            let _ = existing.set_ignore_cursor_events(true);
+            let _ = existing.show();
+            return;
+        }
+
+        let created = match tauri::WebviewWindowBuilder::new(
+            &app_c,
+            "hud",
+            tauri::WebviewUrl::App("hud.html".into()),
+        )
+        .title("KuroCat Key HUD")
+        .inner_size(860.0, 360.0)
+        .focused(false)
+        .decorations(false)
+        .resizable(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible(true)
+        .additional_browser_args(WEBVIEW_BROWSER_ARGS)
+        .build()
+        {
+            Ok(w) => {
+                #[cfg(windows)]
+                win_apply_webview_low_memory(&w);
+                w
+            }
+            Err(err) => {
+                eprintln!("[kurocat] sync_key_hud_window: failed to build hud window: {err}");
+                return;
+            }
+        };
+
+        let _ = created.set_ignore_cursor_events(true);
+        #[cfg(target_os = "macos")]
+        {
+            let app_m = app_c.clone();
+            let disp_c = disp_id.clone();
+            let _ = app_c.run_on_main_thread(move || {
+                if let Some(h) = app_m.get_webview_window("hud") {
+                    macos_window::configure_and_place_hud(&h, disp_c.as_deref());
+                }
+            });
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = disp_id;
+            if let Some(mon) = created
+                .current_monitor()
+                .ok()
+                .flatten()
+                .or_else(|| created.primary_monitor().ok().flatten())
+            {
+                let sf = mon.scale_factor();
+                let ms = mon.size();
+                let mp = mon.position();
+                let pw = (860.0 * sf).round() as i32;
+                let ph = (360.0 * sf).round() as i32;
+                let x = mp.x + ((ms.width as i32 - pw) / 2);
+                let y = mp.y + (ms.height as i32 - ph - (68.0 * sf).round() as i32).max(20);
+                let _ = created.set_position(PhysicalPosition::new(x, y));
+            }
+        }
+    });
 }
 
 /// Synchronizes the dedicated borderless chroma-key capture window (`KuroCat Live`) used by
@@ -782,6 +936,7 @@ pub struct AppState {
     tail_picker_bounds: Arc<Mutex<Option<TailPickerBounds>>>,
     pub menu_creating: Arc<AtomicBool>,
     pub live_creating: Arc<AtomicBool>,
+    pub hud_creating: Arc<AtomicBool>,
     pub menu_close_gen: Arc<AtomicU64>,
     pub menu_opened_at: Arc<Mutex<Instant>>,
     pub dragging: Arc<AtomicBool>,
@@ -984,6 +1139,28 @@ fn get_tablet_active() -> bool {
 #[tauri::command]
 fn get_gamepad_active() -> bool {
     gamepad::is_gamepad_active()
+}
+
+#[tauri::command]
+fn get_music_active() -> music_detect::MusicActivePayload {
+    music_detect::current_music_snapshot()
+}
+
+#[tauri::command]
+fn notify_self_audio(duration_ms: u64) {
+    music_detect::notify_self_audio_active(duration_ms.min(6_000));
+}
+
+#[tauri::command]
+fn get_frontmost_app_info() -> (String, String) {
+    #[cfg(target_os = "macos")]
+    {
+        macos_window::frontmost_app_info()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        (String::new(), String::new())
+    }
 }
 
 #[tauri::command]
@@ -1276,6 +1453,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     patch.render_mode = config::normalize_render_mode(&patch.render_mode);
     patch.collar_color = config::normalize_collar_color(&patch.collar_color);
     patch.headphone_mode = config::normalize_headphone_mode(&patch.headphone_mode);
+    patch.music_mode = config::normalize_music_mode(&patch.music_mode);
     patch.tablet_mode = config::normalize_tablet_mode(&patch.tablet_mode);
     patch.gamepad_mode = config::normalize_gamepad_mode(&patch.gamepad_mode);
     patch.eye_gaze_mode = config::normalize_eye_gaze_mode(&patch.eye_gaze_mode);
@@ -1375,6 +1553,10 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     if live_needs_sync {
         sync_live_capture_window(&app, patch.live_capture_enabled, &patch.keyboard_layout);
     }
+    sync_key_hud_window(
+        &app,
+        patch.key_hud_enabled && !state.paused_guard.load(Ordering::Relaxed),
+    );
     tray::sync_checkmarks(&patch);
     let _ = app.emit("kuro-settings", patch.clone());
     if patch.language != prev_language {
@@ -1732,7 +1914,7 @@ pub(crate) fn trigger_treat_feed_internal(app: &AppHandle, flavor: Option<String
     let state = app.state::<AppState>();
     let resolved_flavor = {
         let mut s = state.settings.lock().unwrap();
-        if s.cat_breed == "dafeiyu" {
+        if s.cat_breed == "dafeiyu" || s.cat_breed == "ene" {
             state.treat_active.store(false, Ordering::Relaxed);
             return;
         }
@@ -6812,8 +6994,13 @@ pub fn run() {
         linux_configure_display_env();
     }
 
-    let is_first_run = !config::config_path().exists();
+    let import_legacy = cfg!(target_os = "macos") && !config::config_path().exists()
+        && config::app_data_dir().join("settings.json").is_file();
+    let is_first_run = !import_legacy && !config::config_path().exists();
     let mut initial_settings = load_settings();
+    if import_legacy {
+        save_settings(&initial_settings);
+    }
     if is_first_run && initial_settings.autostart {
         // Fresh install: enable standard (non-admin, zero-UAC) OS autostart by default and
         // persist settings.json immediately so turning it off later is always remembered.
@@ -6846,6 +7033,7 @@ pub fn run() {
             tail_picker_bounds: Arc::new(Mutex::new(None)),
             menu_creating,
             live_creating: Arc::new(AtomicBool::new(false)),
+            hud_creating: Arc::new(AtomicBool::new(false)),
             menu_close_gen: Arc::new(AtomicU64::new(0)),
             menu_opened_at,
             dragging,
@@ -7000,6 +7188,11 @@ pub fn run() {
                 settings_for_setup.clone(),
                 paused_for_setup.clone(),
             );
+            music_detect::start_music_watcher(
+                handle.clone(),
+                settings_for_setup.clone(),
+                paused_for_setup.clone(),
+            );
             gamepad::start_gamepad_watcher(handle.clone(), paused_for_setup.clone());
             start_hit_test_loop(
                 handle.clone(),
@@ -7072,6 +7265,9 @@ pub fn run() {
             obs::sync_obs_server(&handle, s.obs_enabled, s.obs_port);
             if s.live_capture_enabled {
                 sync_live_capture_window(&handle, true, &s.keyboard_layout);
+            }
+            if s.key_hud_enabled {
+                sync_key_hud_window(&handle, true);
             }
             if should_hide_desktop_pet(&s) {
                 set_pet_visible(&handle, false);
@@ -7168,6 +7364,9 @@ pub fn run() {
             get_game_active,
             get_tablet_active,
             get_gamepad_active,
+            get_music_active,
+            notify_self_audio,
+            get_frontmost_app_info,
             get_admin_status,
             diagnose_macos_input,
             restart_as_admin,

@@ -61,7 +61,8 @@
           </button>
         </div>
         <div class="breed-pills" id="breed-pills">
-          <button class="breed-pill active" data-breed="black">🐈‍⬛ 小黑猫</button>
+          <button class="breed-pill active" data-breed="ene">🩵 ENE 猫娘</button>
+          <button class="breed-pill" data-breed="black">🐈‍⬛ 小黑猫</button>
           <button class="breed-pill" data-breed="ragdoll">🐱 布偶猫</button>
           <button class="breed-pill" data-breed="dafeiyu">🐳 大肥鱼</button>
         </div>
@@ -114,7 +115,23 @@
           <button class="kb-pill" data-eyegazemode="window" data-i18n="menu.eye_gaze_window" data-i18n-title="menu.eye_gaze_window_title" type="button">直视鼠标</button>
         </div>
       </div>
+      <div class="menu-scale-row" id="music-row">
+        <span class="menu-scale-label" data-i18n="menu.music_mode">🎵 听歌律动</span>
+        <div class="render-mode-pills">
+          <button class="kb-pill" data-musicmode="off" data-i18n="menu.music_off" type="button">关闭</button>
+          <button class="kb-pill active" data-musicmode="auto" data-i18n="menu.music_auto" type="button">自动感知</button>
+          <button class="kb-pill" data-musicmode="on" data-i18n="menu.music_on" type="button">常驻开启</button>
+        </div>
+      </div>
       <div class="menu-sep"></div>
+      <button class="menu-item" data-action="toggle-key-hud">
+        <span data-i18n="menu.key_hud">⌘ 按键状态胶囊 (Apple HUD)</span>
+        <span class="menu-check" id="chk-key-hud">✓</span>
+      </button>
+      <button class="menu-item" data-action="toggle-shortcut-hints">
+        <span data-i18n="menu.shortcut_hints">✨ 长按弹出快捷键提示</span>
+        <span class="menu-check" id="chk-shortcut-hints">✓</span>
+      </button>
       <button class="menu-item" data-action="feed-treat" id="btn-legacy-feed-treat">
         <span data-i18n="menu.treat_feed_btn">🐟 喂一根猫条</span>
       </button>
@@ -307,16 +324,8 @@
           <button class="kb-pill" data-fpscap="30" data-i18n="menu.fps_eco" type="button">30 省电</button>
         </div>
         <div class="lang-pills">
-          <button class="kb-pill active" data-lang="auto" data-i18n="menu.lang_auto" type="button">跟随系统</button>
-          <button class="kb-pill" data-lang="zh-CN" type="button">简体中文</button>
-          <button class="kb-pill" data-lang="zh-TW" type="button">繁體中文</button>
+          <button class="kb-pill active" data-lang="zh-CN" type="button">简体中文</button>
           <button class="kb-pill" data-lang="en-US" type="button">English</button>
-          <button class="kb-pill" data-lang="ja-JP" type="button">日本語</button>
-          <button class="kb-pill" data-lang="ko-KR" type="button">한국어</button>
-          <button class="kb-pill" data-lang="es-ES" type="button">Español</button>
-          <button class="kb-pill" data-lang="pt-BR" type="button">Português</button>
-          <button class="kb-pill" data-lang="ru-RU" type="button">Русский</button>
-          <button class="kb-pill" data-lang="de-DE" type="button">Deutsch</button>
         </div>
       </div>
       <div class="menu-sep"></div>

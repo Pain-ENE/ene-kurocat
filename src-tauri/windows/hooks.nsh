@@ -49,5 +49,5 @@
   ; Clean up any renamed-aside previous executable if unlocked now
   Delete "$INSTDIR\${MAINBINARYNAME}.exe.old"
   ; Remove legacy <=v4.2 autostart registry value if present
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KuroCatPet"
+  ; ENE keeps its own startup entry.
 !macroend

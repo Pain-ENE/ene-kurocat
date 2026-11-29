@@ -613,6 +613,29 @@
               </div>
               <div class="card-divider" id="eye-gaze-divider"></div>
 
+              <div class="setting-row" id="music-row">
+                <span class="setting-label" data-i18n="menu.music_mode" data-i18n-title="menu.music_hint" title="感知汽水音乐 / Apple Music / Spotify 等播放并开启耳机频谱律动">🎵 听歌律动</span>
+                <div class="seg-control seg-3">
+                  <button class="seg-btn" data-musicmode="off" data-i18n="menu.music_off" type="button">关闭</button>
+                  <button class="seg-btn active" data-musicmode="auto" data-i18n="menu.music_auto" type="button">自动感知</button>
+                  <button class="seg-btn" data-musicmode="on" data-i18n="menu.music_on" type="button">常驻开启</button>
+                </div>
+              </div>
+              <div class="card-divider"></div>
+
+              <button class="toggle-row" data-action="toggle-key-hud" data-i18n-title="menu.key_hud_hint" title="实时显示按住的 ⌘ / ⌥ / ⌃ / ⇧ 及机械键盘映射来源" type="button" role="switch" aria-checked="true" id="sw-key-hud">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="menu.key_hud">⌘ 按键状态胶囊 (Apple HUD)</span>
+                  <kbd class="kbd-chip">⌘ ⌥ ⌃</kbd>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+
+              <button class="toggle-row" data-action="toggle-shortcut-hints" data-i18n-title="menu.shortcut_hints_hint" title="长按修饰键 0.38 秒展开当前应用常用 Mac 快捷键" type="button" role="switch" aria-checked="true" id="sw-shortcut-hints">
+                <span class="toggle-label" data-i18n="menu.shortcut_hints">✨ 长按弹出快捷键提示</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+
               <button class="toggle-row" data-action="toggle-privacy" type="button" role="switch" aria-checked="true" id="sw-privacy">
                 <span class="toggle-label" data-i18n="menu.toggle_privacy">输密码自动闭眼防偷窥</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
@@ -722,16 +745,8 @@
               <label class="setting-label" for="lang-select" data-i18n="menu.lang_short">界面语言</label>
               <div class="select-wrap">
                 <select class="lang-select" id="lang-select">
-                  <option value="auto" data-i18n="menu.lang_auto">跟随系统</option>
                   <option value="zh-CN">简体中文</option>
-                  <option value="zh-TW">繁體中文</option>
                   <option value="en-US">English</option>
-                  <option value="ja-JP">日本語</option>
-                  <option value="ko-KR">한국어</option>
-                  <option value="es-ES">Español</option>
-                  <option value="pt-BR">Português</option>
-                  <option value="ru-RU">Русский</option>
-                  <option value="de-DE">Deutsch</option>
                 </select>
                 <svg class="select-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M6 9l6 6 6-6"></path>

@@ -172,7 +172,16 @@
     "treat_flavor_tuna": "まぐろ",
     "treat_flavor_chicken": "ささみ",
     "treat_flavor_salmon": "サーモン",
-    "treat_flavor_bonito": "かつお"
+    "treat_flavor_bonito": "かつお",
+    "music_mode": "🎵 音楽リズム連動",
+    "music_auto": "自動検知",
+    "music_on": "常時オン",
+    "music_off": "オフ",
+    "music_hint": "Apple Music / Spotify などの再生を検知してヘッドホン波形とリズムを表示",
+    "key_hud": "⌘ 修飾キー HUD (Apple Design)",
+    "key_hud_hint": "押下中の ⌘ / ⌥ / ⌃ / ⇧ とメカニカルキーボードの物理キーを表示",
+    "shortcut_hints": "✨ 長押しショートカットヒント",
+    "shortcut_hints_hint": "修飾キー長押しで現在のアプリの Mac ショートカット一覧を表示"
   },
   "breeds": {
     "black": "黒猫",
@@ -181,7 +190,8 @@
     "calico": "三毛猫",
     "tuxedo": "ハチワレ",
     "siamese": "シャム猫",
-    "dafeiyu": "🐳 クジラ娘"
+    "dafeiyu": "🐳 クジラ娘",
+    "ene": "🩵 ENE · 榎本貴音"
   },
   "toast": {
     "checking": "🔍 アップデートを確認中...",

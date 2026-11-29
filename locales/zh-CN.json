@@ -172,9 +172,19 @@
     "treat_flavor_tuna": "金枪鱼",
     "treat_flavor_chicken": "鲜鸡肉",
     "treat_flavor_salmon": "三文鱼",
-    "treat_flavor_bonito": "海盐鲣鱼"
+    "treat_flavor_bonito": "海盐鲣鱼",
+    "music_mode": "🎵 听歌律动",
+    "music_auto": "自动感知",
+    "music_on": "常驻开启",
+    "music_off": "关闭",
+    "music_hint": "感知汽水音乐 / Apple Music / Spotify 等播放并开启耳机频谱律动",
+    "key_hud": "⌘ 按键状态胶囊 (Apple HUD)",
+    "key_hud_hint": "实时显示按住的 ⌘ / ⌥ / ⌃ / ⇧ 及机械键盘映射来源",
+    "shortcut_hints": "✨ 长按弹出快捷键提示",
+    "shortcut_hints_hint": "长按修饰键 0.38 秒展开当前应用常用 Mac 快捷键"
   },
   "breeds": {
+    "ene": "🩵 ENE · 榎本贵音",
     "black": "经典小黑猫",
     "ragdoll": "暖奶茶布偶猫",
     "orange-tabby": "大橘猫",

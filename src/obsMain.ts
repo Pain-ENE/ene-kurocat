@@ -289,7 +289,7 @@ function setupLiveModeUI(): void {
 }
 
 function computeObsHeadphonesOn(activeCat: CatSkinConfig | undefined): boolean {
-  if (activeCat?.id === 'dafeiyu') return false;
+  if (activeCat?.id === 'dafeiyu' || activeCat?.id === 'ene') return false;
   const hm: ObsHeadphoneMode =
     overrideHeadphones ||
     (currentSettings.headphoneMode === 'auto' || currentSettings.headphoneMode === 'on'
@@ -301,7 +301,7 @@ function computeObsHeadphonesOn(activeCat: CatSkinConfig | undefined): boolean {
 }
 
 function computeObsTabletOn(activeCat: CatSkinConfig | undefined): boolean {
-  if (activeCat?.id === 'dafeiyu') return false;
+  if (activeCat?.id === 'dafeiyu' || activeCat?.id === 'ene') return false;
   const tm =
     overrideTablet ||
     (currentSettings.tabletMode === 'mouse' || currentSettings.tabletMode === 'tablet'
@@ -313,7 +313,7 @@ function computeObsTabletOn(activeCat: CatSkinConfig | undefined): boolean {
 }
 
 function computeObsGamepadOn(activeCat: CatSkinConfig | undefined): boolean {
-  if (activeCat?.id === 'dafeiyu') return false;
+  if (activeCat?.id === 'dafeiyu' || activeCat?.id === 'ene') return false;
   const gm =
     overrideGamepad ||
     (currentSettings.gamepadMode === 'off' || currentSettings.gamepadMode === 'on'
@@ -436,7 +436,7 @@ function applyState(): void {
   const allowObsHandover = currentSettings.laoWuHandover !== false && !privacyActive;
 
   engine.setCatAppearance(nextObsId, activeCat);
-  if (!allowObsHandover || mode !== '3d' || nextObsId === 'dafeiyu' || webglBlocked) {
+  if (!allowObsHandover || mode !== '3d' || nextObsId === 'dafeiyu' || nextObsId === 'ene' || webglBlocked) {
     engine3d?.cancelHandover();
   } else if (
     obsBreedChanged &&
@@ -444,6 +444,7 @@ function applyState(): void {
     engine3d &&
     !engine3d.isContextLost() &&
     prevObsId !== 'dafeiyu' &&
+    prevObsId !== 'ene' &&
     activeCat
   ) {
     engine3d.transitionToSkin(activeCat, prevObsSkin ?? undefined);

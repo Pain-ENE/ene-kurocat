@@ -172,7 +172,16 @@
     "treat_flavor_tuna": "Thunfisch",
     "treat_flavor_chicken": "Huhn",
     "treat_flavor_salmon": "Lachs",
-    "treat_flavor_bonito": "Bonito"
+    "treat_flavor_bonito": "Bonito",
+    "music_mode": "🎵 Musik-Groove",
+    "music_auto": "Auto",
+    "music_on": "Immer an",
+    "music_off": "Aus",
+    "music_hint": "Erkennt Systemmusik und aktiviert Kopfhörer-Equalizer & Groove",
+    "key_hud": "⌘ Tasten-HUD (Apple Design)",
+    "key_hud_hint": "Zeigt gehaltene ⌘ / ⌥ / ⌃ / ⇧ und mechanische Tastaturbelegung",
+    "shortcut_hints": "✨ Kurzbefehl-Hinweise beim Halten",
+    "shortcut_hints_hint": "Modifikatortaste gedrückt halten für passende macOS-Kurzbefehle"
   },
   "breeds": {
     "black": "Schwarze Katze",
@@ -181,7 +190,8 @@
     "calico": "Glückskatze",
     "tuxedo": "Tuxedo-Katze",
     "siamese": "Siamkatze",
-    "dafeiyu": "🐳 BigFish"
+    "dafeiyu": "🐳 BigFish",
+    "ene": "🩵 ENE · Takane"
   },
   "toast": {
     "checking": "🔍 Suche nach Updates...",

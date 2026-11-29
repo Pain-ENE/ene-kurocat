@@ -244,6 +244,26 @@ pub fn sanitize_cat_id(raw: &str) -> String {
 pub fn builtin_cats() -> Vec<CatSkinConfig> {
     vec![
         CatSkinConfig {
+            id: "ene".to_string(),
+            name: "ENE · 榎本贵音".to_string(),
+            emoji: Some("🩵".to_string()),
+            builtin: true,
+            fur_color: "#0A84FF".to_string(),
+            fur_secondary_color: Some("#1d4ed8".to_string()),
+            outline_color: Some("#152854".to_string()),
+            leg_line_color: None,
+            pattern: Some("solid".to_string()),
+            ear_outer_color: Some("#37b2ff".to_string()),
+            ear_inner_color: Some("#ff9ec4".to_string()),
+            tail_color: Some("#2f8ef0".to_string()),
+            tail_tip_color: Some("#68e6ff".to_string()),
+            eye_color_top: "#24c8ff".to_string(),
+            eye_color_bottom: Some("#8cf4ff".to_string()),
+            accent_color: Some("#0A84FF".to_string()),
+            accent_side_color: Some("#0055B3".to_string()),
+            ..Default::default()
+        },
+        CatSkinConfig {
             id: "black".to_string(),
             name: "小黑猫".to_string(),
             emoji: Some("🐈‍⬛".to_string()),

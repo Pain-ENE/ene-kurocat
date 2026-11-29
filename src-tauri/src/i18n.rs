@@ -156,21 +156,12 @@ pub fn detect_system_locale() -> &'static str {
 
 /// Normalize the persisted user language setting (`"auto"` or one of `SHIPPED_LOCALES`).
 pub fn normalize_language_setting(raw: &str) -> String {
-    let clean = raw.trim();
-    if clean.is_empty() || clean.eq_ignore_ascii_case("auto") {
-        return "auto".to_string();
-    }
-    resolve_locale_tag(clean).to_string()
+    effective_locale(raw).to_string()
 }
 
-/// Resolve `"auto"` or an explicit setting into an effective shipped locale code.
 pub fn effective_locale(setting: &str) -> &'static str {
-    let clean = setting.trim();
-    if clean.is_empty() || clean.eq_ignore_ascii_case("auto") {
-        detect_system_locale()
-    } else {
-        resolve_locale_tag(clean)
-    }
+    let primary = setting.trim().split(['-', '_']).next().unwrap_or("");
+    if primary.eq_ignore_ascii_case("en") { "en-US" } else { "zh-CN" }
 }
 
 pub fn t(locale: &str, key: &str) -> String {

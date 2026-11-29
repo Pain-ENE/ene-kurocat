@@ -62,16 +62,8 @@ struct TrayCheckHandles {
     tail_off: CheckMenuItem<Wry>,
     fps_60: CheckMenuItem<Wry>,
     fps_30: CheckMenuItem<Wry>,
-    lang_auto: CheckMenuItem<Wry>,
     lang_zh_cn: CheckMenuItem<Wry>,
-    lang_zh_tw: CheckMenuItem<Wry>,
     lang_en_us: CheckMenuItem<Wry>,
-    lang_ja_jp: CheckMenuItem<Wry>,
-    lang_ko_kr: CheckMenuItem<Wry>,
-    lang_es_es: CheckMenuItem<Wry>,
-    lang_pt_br: CheckMenuItem<Wry>,
-    lang_ru_ru: CheckMenuItem<Wry>,
-    lang_de_de: CheckMenuItem<Wry>,
 }
 
 fn active_handles() -> &'static Mutex<Option<TrayCheckHandles>> {
@@ -285,16 +277,8 @@ pub fn sync_checkmarks(s: &AppSettings) {
             let _ = h.tail_off.set_checked(s.tail_key_mode == "off");
             let _ = h.fps_30.set_checked(s.fps_cap == 30);
             let _ = h.fps_60.set_checked(s.fps_cap != 30);
-            let _ = h.lang_auto.set_checked(s.language == "auto");
             let _ = h.lang_zh_cn.set_checked(s.language == "zh-CN");
-            let _ = h.lang_zh_tw.set_checked(s.language == "zh-TW");
             let _ = h.lang_en_us.set_checked(s.language == "en-US");
-            let _ = h.lang_ja_jp.set_checked(s.language == "ja-JP");
-            let _ = h.lang_ko_kr.set_checked(s.language == "ko-KR");
-            let _ = h.lang_es_es.set_checked(s.language == "es-ES");
-            let _ = h.lang_pt_br.set_checked(s.language == "pt-BR");
-            let _ = h.lang_ru_ru.set_checked(s.language == "ru-RU");
-            let _ = h.lang_de_de.set_checked(s.language == "de-DE");
         }
     }
 }
@@ -617,33 +601,15 @@ fn build_tray_menu(
     let fps_30 = CheckMenuItem::with_id(app, "fps_30", t(lang, "tray.fps_30"), true, initial.fps_cap == 30, None::<&str>)?;
     let fps_menu = Submenu::with_items(app, t(lang, "tray.fps_menu"), true, &[&fps_60, &fps_30])?;
 
-    let lang_auto = CheckMenuItem::with_id(app, "lang_auto", t(lang, "tray.lang_auto"), true, initial.language == "auto", None::<&str>)?;
-    let lang_sep = PredefinedMenuItem::separator(app)?;
     let lang_zh_cn = CheckMenuItem::with_id(app, "lang_zh-CN", "简体中文", true, initial.language == "zh-CN", None::<&str>)?;
-    let lang_zh_tw = CheckMenuItem::with_id(app, "lang_zh-TW", "繁體中文", true, initial.language == "zh-TW", None::<&str>)?;
     let lang_en_us = CheckMenuItem::with_id(app, "lang_en-US", "English", true, initial.language == "en-US", None::<&str>)?;
-    let lang_ja_jp = CheckMenuItem::with_id(app, "lang_ja-JP", "日本語", true, initial.language == "ja-JP", None::<&str>)?;
-    let lang_ko_kr = CheckMenuItem::with_id(app, "lang_ko-KR", "한국어", true, initial.language == "ko-KR", None::<&str>)?;
-    let lang_es_es = CheckMenuItem::with_id(app, "lang_es-ES", "Español", true, initial.language == "es-ES", None::<&str>)?;
-    let lang_pt_br = CheckMenuItem::with_id(app, "lang_pt-BR", "Português", true, initial.language == "pt-BR", None::<&str>)?;
-    let lang_ru_ru = CheckMenuItem::with_id(app, "lang_ru-RU", "Русский", true, initial.language == "ru-RU", None::<&str>)?;
-    let lang_de_de = CheckMenuItem::with_id(app, "lang_de-DE", "Deutsch", true, initial.language == "de-DE", None::<&str>)?;
     let lang_menu = Submenu::with_items(
         app,
         t(lang, "tray.lang_menu"),
         true,
         &[
-            &lang_auto,
-            &lang_sep,
             &lang_zh_cn,
-            &lang_zh_tw,
             &lang_en_us,
-            &lang_ja_jp,
-            &lang_ko_kr,
-            &lang_es_es,
-            &lang_pt_br,
-            &lang_ru_ru,
-            &lang_de_de,
         ],
     )?;
 
@@ -706,12 +672,12 @@ fn build_tray_menu(
     let check_update = MenuItem::with_id(
         app,
         "check_update",
-        tf(
-            lang,
-            "tray.check_update",
-            &[("ver", crate::updater::CURRENT_VERSION.to_string())],
-        ),
-        true,
+        if crate::updater::USE_UPSTREAM_RELEASES {
+            tf(lang, "tray.check_update", &[("ver", crate::updater::CURRENT_VERSION.to_string())])
+        } else {
+            format!("ENE · v{}", crate::updater::CURRENT_VERSION)
+        },
+        crate::updater::USE_UPSTREAM_RELEASES,
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, "quit", t(lang, "tray.quit"), true, None::<&str>)?;
@@ -881,16 +847,8 @@ fn build_tray_menu(
         tail_off,
         fps_60,
         fps_30,
-        lang_auto,
         lang_zh_cn,
-        lang_zh_tw,
         lang_en_us,
-        lang_ja_jp,
-        lang_ko_kr,
-        lang_es_es,
-        lang_pt_br,
-        lang_ru_ru,
-        lang_de_de,
     };
 
     Ok((menu, handles))
@@ -1410,16 +1368,8 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 }
                 "fps_60" => apply_fps_cap_and_save(app, 0),
                 "fps_30" => apply_fps_cap_and_save(app, 30),
-                "lang_auto" => apply_language_and_save(app, "auto"),
                 "lang_zh-CN" => apply_language_and_save(app, "zh-CN"),
-                "lang_zh-TW" => apply_language_and_save(app, "zh-TW"),
                 "lang_en-US" => apply_language_and_save(app, "en-US"),
-                "lang_ja-JP" => apply_language_and_save(app, "ja-JP"),
-                "lang_ko-KR" => apply_language_and_save(app, "ko-KR"),
-                "lang_es-ES" => apply_language_and_save(app, "es-ES"),
-                "lang_pt-BR" => apply_language_and_save(app, "pt-BR"),
-                "lang_ru-RU" => apply_language_and_save(app, "ru-RU"),
-                "lang_de-DE" => apply_language_and_save(app, "de-DE"),
                 "desktop_shortcut" => {
                     let _ = crate::config::create_desktop_shortcut();
                 }

@@ -1,0 +1,8 @@
+{
+  "productName": "ENE-KuroCat",
+  "mainBinaryName": "ENE-KuroCat",
+  "identifier": "io.github.pain-ene.ene-kurocat",
+  "bundle": {
+    "publisher": "Pain-ENE"
+  }
+}

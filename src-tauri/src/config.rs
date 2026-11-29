@@ -4,7 +4,27 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn default_cat_breed() -> String {
-    "black".to_string()
+    "ene".to_string()
+}
+
+pub fn default_key_hud_enabled() -> bool {
+    true
+}
+
+pub fn default_shortcut_hints_enabled() -> bool {
+    true
+}
+
+pub fn default_music_mode() -> String {
+    "auto".to_string()
+}
+
+pub fn normalize_music_mode(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "on" => "on".to_string(),
+        "off" => "off".to_string(),
+        _ => "auto".to_string(),
+    }
 }
 
 fn default_lao_wu_handover() -> bool {
@@ -375,7 +395,7 @@ pub fn normalize_fps_cap(raw: u16) -> u16 {
 }
 
 pub fn default_language() -> String {
-    "auto".to_string()
+    "zh-CN".to_string()
 }
 
 pub fn default_treat_flavor() -> String {
@@ -558,6 +578,12 @@ pub struct AppSettings {
     pub treat_flavor: String,
     #[serde(default)]
     pub treat_fed_count: u32,
+    #[serde(default = "default_key_hud_enabled")]
+    pub key_hud_enabled: bool,
+    #[serde(default = "default_shortcut_hints_enabled")]
+    pub shortcut_hints_enabled: bool,
+    #[serde(default = "default_music_mode")]
+    pub music_mode: String,
 }
 
 impl Default for AppSettings {
@@ -611,6 +637,9 @@ impl Default for AppSettings {
             language: default_language(),
             treat_flavor: default_treat_flavor(),
             treat_fed_count: 0,
+            key_hud_enabled: default_key_hud_enabled(),
+            shortcut_hints_enabled: default_shortcut_hints_enabled(),
+            music_mode: default_music_mode(),
         }
     }
 }
@@ -621,7 +650,7 @@ pub fn app_data_dir() -> PathBuf {
         let base = std::env::var("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
-        base.join("kuro-cat-pet")
+        base.join("ene-kurocat")
     }
     #[cfg(target_os = "macos")]
     {
@@ -642,11 +671,15 @@ pub fn app_data_dir() -> PathBuf {
 }
 
 pub fn config_path() -> PathBuf {
-    app_data_dir().join("settings.json")
+    let name = if cfg!(target_os = "macos") { "ene-settings.json" } else { "settings.json" };
+    app_data_dir().join(name)
 }
 
 pub fn load_settings() -> AppSettings {
-    let path = config_path();
+    let mut path = config_path();
+    if cfg!(target_os = "macos") && !path.exists() {
+        path = app_data_dir().join("settings.json");
+    }
     if let Ok(content) = fs::read_to_string(&path) {
         if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&content) {
             parsed.scale = parsed.scale.clamp(0.20, 1.50);
@@ -666,6 +699,7 @@ pub fn load_settings() -> AppSettings {
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
             parsed.treat_flavor = normalize_treat_flavor(&parsed.treat_flavor);
+            parsed.music_mode = normalize_music_mode(&parsed.music_mode);
             return parsed;
         }
     }
@@ -709,8 +743,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
     }
 
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    let value_name = to_wide("KuroCat");
-    let legacy_value_name = to_wide("KuroCatPet");
+    let value_name = to_wide("ENE-KuroCat");
 
     unsafe {
         let mut hkey: HKEY = std::ptr::null_mut();
@@ -725,8 +758,6 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
             return Err(format!("RegOpenKeyExW failed with code {}", status));
         }
 
-        // Clean up legacy autostart key so users upgrading from <=v4.2 never run two copies
-        let _ = RegDeleteValueW(hkey, legacy_value_name.as_ptr());
 
         let result = if enabled {
             let exe = std::env::current_exe()
@@ -853,7 +884,7 @@ pub fn create_desktop_shortcut() -> Result<String, String> {
 
     let script = format!(
         "$desktop = [Environment]::GetFolderPath('Desktop'); \
-         $lnk = Join-Path $desktop 'KuroCat.lnk'; \
+         $lnk = Join-Path $desktop 'ENE-KuroCat.lnk'; \
          $ws = New-Object -ComObject WScript.Shell; \
          $s = $ws.CreateShortcut($lnk); \
          $s.TargetPath = '{exe}'; \

@@ -12,7 +12,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: transparent !important;
-  font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
 }
 
 /* On Windows 7/8 ULW mode, the cat renders via native 256-level UpdateLayeredWindow while
@@ -98,7 +98,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .treat-hud-pill[data-phase='licking'] {
-  border-color: rgba(200, 245, 56, 0.45);
+  border-color: rgba(10, 132, 255, 0.45);
 }
 
 .treat-hud-pill[data-phase='impatient'] {
@@ -212,7 +212,7 @@ html.win7-ulw-mode #collar-row {
   padding: 6px 10px 7px;
   font-weight: 600;
   font-size: 12px;
-  color: #c8f538;
+  color: #0A84FF;
   letter-spacing: 0.3px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   margin-bottom: 4px;
@@ -248,7 +248,7 @@ html.win7-ulw-mode #collar-row {
 }
 
 .menu-check {
-  color: #c8f538;
+  color: #0A84FF;
   font-weight: 700;
   width: 14px;
   text-align: center;
@@ -282,7 +282,7 @@ html.win7-ulw-mode #collar-row {
 
 .menu-hint.copied {
   color: #111214;
-  background: #c8f538;
+  background: #0A84FF;
   font-weight: 700;
 }
 
@@ -327,9 +327,9 @@ html.win7-ulw-mode #collar-row {
 }
 
 .breed-pill.active {
-  background: var(--pill-accent, #c8f538);
+  background: var(--pill-accent, #0A84FF);
   color: #111214;
-  border-color: var(--pill-accent, #c8f538);
+  border-color: var(--pill-accent, #0A84FF);
   font-weight: 700;
 }
 
@@ -342,8 +342,8 @@ html.win7-ulw-mode #collar-row {
 .scale-value-btn {
   border: none;
   border-radius: 5px;
-  background: rgba(200, 245, 56, 0.16);
-  color: #c8f538;
+  background: rgba(10, 132, 255, 0.16);
+  color: #0A84FF;
   font-size: 11px;
   font-weight: 700;
   padding: 1.5px 6px;
@@ -352,7 +352,7 @@ html.win7-ulw-mode #collar-row {
 }
 
 .scale-value-btn:hover {
-  background: #c8f538;
+  background: #0A84FF;
   color: #111214;
 }
 
@@ -370,8 +370,8 @@ html.win7-ulw-mode #collar-row {
   border-radius: 999px;
   background: linear-gradient(
     to right,
-    #c8f538 0%,
-    #c8f538 var(--pct, 61.5%),
+    #0A84FF 0%,
+    #0A84FF var(--pct, 61.5%),
     rgba(255, 255, 255, 0.16) var(--pct, 61.5%),
     rgba(255, 255, 255, 0.16) 100%
   );
@@ -385,9 +385,9 @@ html.win7-ulw-mode #collar-row {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #c8f538;
+  background: #0A84FF;
   border: 2px solid #181a20;
-  box-shadow: 0 0 0 1px rgba(200, 245, 56, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
   cursor: grab;
   transition: transform 0.1s ease;
 }
@@ -449,20 +449,20 @@ html.win7-ulw-mode #collar-row {
 }
 
 .kb-pill:hover {
-  background: rgba(200, 245, 56, 0.18);
-  border-color: rgba(200, 245, 56, 0.45);
+  background: rgba(10, 132, 255, 0.18);
+  border-color: rgba(10, 132, 255, 0.45);
 }
 
 .kb-pill.active {
-  background: #c8f538;
+  background: #0A84FF;
   color: #111214;
-  border-color: #c8f538;
+  border-color: #0A84FF;
   font-weight: 700;
 }
 
 .tail-mode-badge {
   font-size: 10.5px;
-  color: #c8f538;
+  color: #0A84FF;
   font-weight: 600;
 }
 
@@ -480,8 +480,8 @@ html.win7-ulw-mode #collar-row {
   gap: 6px;
   padding: 5px 8px;
   border-radius: 7px;
-  border: 1px dashed rgba(200, 245, 56, 0.45);
-  background: rgba(200, 245, 56, 0.08);
+  border: 1px dashed rgba(10, 132, 255, 0.45);
+  background: rgba(10, 132, 255, 0.08);
   color: #edf7c4;
   font-size: 11.2px;
   font-weight: 600;
@@ -497,8 +497,8 @@ html.win7-ulw-mode #collar-row {
 }
 
 .tail-pick-trigger:hover {
-  background: rgba(200, 245, 56, 0.18);
-  border-color: rgba(200, 245, 56, 0.85);
+  background: rgba(10, 132, 255, 0.18);
+  border-color: rgba(10, 132, 255, 0.85);
 }
 
 .tail-picker-bar {
@@ -513,7 +513,7 @@ html.win7-ulw-mode #collar-row {
   padding: 7px 8px;
   border-radius: 13px;
   background: rgba(20, 22, 28, 0.94);
-  border: 1px solid rgba(200, 245, 56, 0.58);
+  border: 1px solid rgba(10, 132, 255, 0.58);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(14px);
   color: #f4f6f8;
@@ -554,7 +554,7 @@ html.win7-ulw-mode #collar-row {
 }
 
 .tail-picker-done {
-  background: #c5ee46;
+  background: #0A84FF;
   color: #151911;
   font-size: 11px;
   font-weight: 600;
@@ -562,7 +562,7 @@ html.win7-ulw-mode #collar-row {
 }
 
 .tail-picker-done:hover {
-  background: #d2f56a;
+  background: #0A84FF;
 }
 
 .tail-picker-actions {
@@ -657,7 +657,7 @@ html.win7-ulw-mode #collar-row {
 .tail-picker-done:focus-visible,
 .tail-preset-btn:focus-visible,
 .tail-picker-close:focus-visible {
-  outline: 1px solid #c5ee46;
+  outline: 1px solid #0A84FF;
   outline-offset: 2px;
 }
 
@@ -714,20 +714,20 @@ html.win7-ulw-mode #collar-row {
 }
 
 .scale-pill:hover {
-  background: rgba(200, 245, 56, 0.2);
-  border-color: rgba(200, 245, 56, 0.5);
+  background: rgba(10, 132, 255, 0.2);
+  border-color: rgba(10, 132, 255, 0.5);
 }
 
 .scale-pill.active {
-  background: #c8f538;
+  background: #0A84FF;
   color: #111214;
-  border-color: #c8f538;
+  border-color: #0A84FF;
   font-weight: 700;
 }
 
 .menu-hint.update-ready {
   color: #111214;
-  background: #c8f538;
+  background: #0A84FF;
   font-weight: 700;
 }
 
@@ -748,7 +748,7 @@ html.win7-ulw-mode #collar-row {
   padding: 6px 8px 6px 11px;
   border-radius: 999px;
   background: rgba(20, 22, 28, 0.92);
-  border: 1px solid rgba(200, 245, 56, 0.5);
+  border: 1px solid rgba(10, 132, 255, 0.5);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(12px);
   color: #f4f6f8;
@@ -773,7 +773,7 @@ html.win7-ulw-mode #collar-row {
 .update-toast-btn {
   border: none;
   border-radius: 999px;
-  background: #c8f538;
+  background: #0A84FF;
   color: #111214;
   font-size: 11px;
   font-weight: 700;
@@ -970,10 +970,10 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .menu-tab-btn.active {
-  background: #c8f538;
+  background: #0A84FF;
   color: #111214;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(200, 245, 56, 0.25);
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.25);
 }
 
 .tab-body {
@@ -1060,13 +1060,13 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .footer-btn.update-ready {
-  border-color: rgba(200, 245, 56, 0.55);
-  background: rgba(200, 245, 56, 0.15);
-  color: #dffb7f;
+  border-color: rgba(10, 132, 255, 0.55);
+  background: rgba(10, 132, 255, 0.15);
+  color: #0A84FF;
 }
 
 .footer-btn.update-ready:hover {
-  background: rgba(200, 245, 56, 0.24);
+  background: rgba(10, 132, 255, 0.24);
 }
 
 .footer-btn.danger {
@@ -1127,7 +1127,7 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .agent-bubble[data-tone='working'] {
-  border-color: rgba(200, 245, 56, 0.65);
+  border-color: rgba(10, 132, 255, 0.65);
   color: #e9ff9b;
 }
 
@@ -1213,13 +1213,13 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .mcp-copy-btn:hover {
-  background: rgba(200, 245, 56, 0.14);
-  border-color: rgba(200, 245, 56, 0.45);
+  background: rgba(10, 132, 255, 0.14);
+  border-color: rgba(10, 132, 255, 0.45);
   color: #f5f9e8;
 }
 
 .mcp-copy-btn .copied {
-  color: #c8f538;
+  color: #0A84FF;
   font-weight: 600;
 }
 
@@ -1288,9 +1288,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .header-icon-btn.is-locked {
-  background: rgba(200, 245, 56, 0.18);
-  border-color: rgba(200, 245, 56, 0.55);
-  color: #d6fa5c;
+  background: rgba(10, 132, 255, 0.18);
+  border-color: rgba(10, 132, 255, 0.55);
+  color: #0A84FF;
 }
 
 .header-icon-btn.is-locked .icon-unlocked {
@@ -1344,7 +1344,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
-  color: #c8f538;
+  color: #0A84FF;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1354,8 +1354,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .volume-mute-btn:hover {
-  background: rgba(200, 245, 56, 0.16);
-  border-color: rgba(200, 245, 56, 0.45);
+  background: rgba(10, 132, 255, 0.16);
+  border-color: rgba(10, 132, 255, 0.45);
 }
 
 .volume-mute-btn.is-muted {
@@ -1384,9 +1384,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .header-icon-btn.is-elevated {
-  background: rgba(200, 245, 56, 0.16);
-  border-color: rgba(200, 245, 56, 0.48);
-  color: #d6fa5c;
+  background: rgba(10, 132, 255, 0.16);
+  border-color: rgba(10, 132, 255, 0.48);
+  color: #0A84FF;
   cursor: default;
 }
 
@@ -1427,10 +1427,10 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .scheme-a-menu .menu-tab-btn.active {
-  background: #c8f538;
+  background: #0A84FF;
   color: #111214;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(200, 245, 56, 0.25);
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.25);
 }
 
 .scheme-a-menu .menu-tab-btn > svg {
@@ -1599,9 +1599,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   white-space: nowrap;
   font-size: 10.4px;
   font-weight: 600;
-  color: #d6fa5c;
-  background: rgba(200, 245, 56, 0.12);
-  border: 1px solid rgba(200, 245, 56, 0.28);
+  color: #0A84FF;
+  background: rgba(10, 132, 255, 0.12);
+  border: 1px solid rgba(10, 132, 255, 0.28);
   border-radius: 5px;
   padding: 0.5px 6px;
   line-height: 1.3;
@@ -1667,7 +1667,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .breed-chips::-webkit-scrollbar-thumb:hover {
-  background: rgba(200, 245, 56, 0.52);
+  background: rgba(10, 132, 255, 0.52);
 }
 
 .breed-chips .breed-pill {
@@ -1709,7 +1709,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   flex-shrink: 0;
   font-size: 9px;
   opacity: 0.72;
-  color: #c8f538;
+  color: #0A84FF;
 }
 
 .breed-chips .breed-pill.active .breed-custom-dot {
@@ -1737,9 +1737,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .breed-chips .breed-pill.active {
-  background: var(--pill-accent, #c8f538);
+  background: var(--pill-accent, #0A84FF);
   color: #111214;
-  border-color: var(--pill-accent, #c8f538);
+  border-color: var(--pill-accent, #0A84FF);
   font-weight: 700;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
 }
@@ -1816,10 +1816,10 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .seg-btn.active {
-  background: #c8f538;
+  background: #0A84FF;
   color: #111214;
   font-weight: 700;
-  box-shadow: 0 1px 4px rgba(200, 245, 56, 0.25);
+  box-shadow: 0 1px 4px rgba(10, 132, 255, 0.25);
 }
 
 /* Collar Color Swatches */
@@ -1847,7 +1847,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .collar-swatch.active {
   border-color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(200, 245, 56, 0.85);
+  box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.85);
   transform: scale(1.1);
 }
 
@@ -1944,7 +1944,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .toggle-row.is-on .section-icon {
-  color: #c8f538;
+  color: #0A84FF;
 }
 
 .kbd-chip {
@@ -2008,14 +2008,14 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .handover-switch:focus-visible {
-  outline: 2px solid #c8f538;
+  outline: 2px solid #0A84FF;
   outline-offset: 1px;
 }
 
 .handover-switch[aria-checked="true"] .toggle-track,
 .toggle-row.is-on .toggle-track {
-  background: #c8f538;
-  border-color: #c8f538;
+  background: #0A84FF;
+  border-color: #0A84FF;
 }
 
 .handover-switch[aria-checked="true"] .toggle-thumb,
@@ -2065,7 +2065,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .hotkey-record-btn:hover {
-  border-color: rgba(200, 245, 56, 0.55);
+  border-color: rgba(10, 132, 255, 0.55);
   background: rgba(0, 0, 0, 0.48);
 }
 
@@ -2075,9 +2075,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .hotkey-record-btn.is-recording {
-  border-color: #c8f538;
-  background: rgba(200, 245, 56, 0.14);
-  color: #c8f538;
+  border-color: #0A84FF;
+  background: rgba(10, 132, 255, 0.14);
+  color: #0A84FF;
 }
 
 .hotkey-record-btn.is-conflict {
@@ -2142,7 +2142,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .lang-select:hover,
 .lang-select:focus {
-  border-color: rgba(200, 245, 56, 0.55);
+  border-color: rgba(10, 132, 255, 0.55);
   background: rgba(0, 0, 0, 0.44);
 }
 
@@ -2199,8 +2199,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .sub-action-btn:hover {
-  background: rgba(200, 245, 56, 0.14);
-  border-color: rgba(200, 245, 56, 0.45);
+  background: rgba(10, 132, 255, 0.14);
+  border-color: rgba(10, 132, 255, 0.45);
   color: #f5f9e8;
 }
 
@@ -2214,20 +2214,20 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .admin-restart-btn.is-elevated {
-  background: rgba(200, 245, 56, 0.12);
-  border-color: rgba(200, 245, 56, 0.36);
-  color: #d6fa5c;
+  background: rgba(10, 132, 255, 0.12);
+  border-color: rgba(10, 132, 255, 0.36);
+  color: #0A84FF;
   cursor: default;
 }
 
 .admin-restart-btn.is-elevated:hover {
-  background: rgba(200, 245, 56, 0.12);
-  border-color: rgba(200, 245, 56, 0.36);
-  color: #d6fa5c;
+  background: rgba(10, 132, 255, 0.12);
+  border-color: rgba(10, 132, 255, 0.36);
+  color: #0A84FF;
 }
 
 .sub-action-btn .copied {
-  color: #c8f538;
+  color: #0A84FF;
   font-weight: 600;
 }
 
@@ -2286,7 +2286,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 .sub-setting-indent {
   margin: 0 0 2px 6px;
   padding-left: 9px;
-  border-left: 2px solid rgba(200, 245, 56, 0.34);
+  border-left: 2px solid rgba(10, 132, 255, 0.34);
 }
 
 .sub-setting-indent.hidden {
@@ -2301,8 +2301,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 .port-pill {
   font-size: 10px;
   font-weight: 600;
-  color: #c8f538;
-  background: rgba(200, 245, 56, 0.14);
+  color: #0A84FF;
+  background: rgba(10, 132, 255, 0.14);
   border-radius: 5px;
   padding: 1px 5px;
   flex-shrink: 0;
@@ -2376,16 +2376,16 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 /* Compact Feed Cat Treat Card (Tab 2 Interact) */
 .treat-card {
   gap: 5.5px;
-  border-color: rgba(200, 245, 56, 0.22);
-  background: linear-gradient(135deg, rgba(200, 245, 56, 0.065), rgba(255, 255, 255, 0.032));
+  border-color: rgba(10, 132, 255, 0.22);
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.065), rgba(255, 255, 255, 0.032));
 }
 
 .treat-fed-badge {
   font-size: 10px;
   font-weight: 700;
-  color: #d6fa5c;
-  background: rgba(200, 245, 56, 0.14);
-  border: 1px solid rgba(200, 245, 56, 0.3);
+  color: #0A84FF;
+  background: rgba(10, 132, 255, 0.14);
+  border: 1px solid rgba(10, 132, 255, 0.3);
   border-radius: 999px;
   padding: 1px 7px;
   line-height: 1.3;
@@ -2433,8 +2433,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .treat-flavor-card.active {
   color: #ffffff;
-  border-color: rgba(200, 245, 56, 0.85);
-  box-shadow: 0 0 0 1px rgba(200, 245, 56, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  border-color: rgba(10, 132, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .treat-flavor-card[data-treatflavor='tuna'].active {
@@ -2487,8 +2487,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   height: 29px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid rgba(200, 245, 56, 0.72);
-  background: #c8f538;
+  border: 1px solid rgba(10, 132, 255, 0.72);
+  background: #0A84FF;
   color: #111214;
   font-family: inherit;
   font-size: 11.6px;
@@ -2498,7 +2498,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  box-shadow: 0 2px 10px rgba(200, 245, 56, 0.22);
+  box-shadow: 0 2px 10px rgba(10, 132, 255, 0.22);
   transition: transform 0.1s ease, filter 0.13s ease, box-shadow 0.13s ease;
 }
 
@@ -2510,7 +2510,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .treat-feed-btn:hover {
   filter: brightness(1.06);
-  box-shadow: 0 3px 12px rgba(200, 245, 56, 0.32);
+  box-shadow: 0 3px 12px rgba(10, 132, 255, 0.32);
 }
 
 .treat-feed-btn:active {
@@ -2557,15 +2557,15 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .emotion-btn:hover {
-  background: rgba(200, 245, 56, 0.14);
-  border-color: rgba(200, 245, 56, 0.45);
+  background: rgba(10, 132, 255, 0.14);
+  border-color: rgba(10, 132, 255, 0.45);
   color: #f7fce8;
 }
 
 .emotion-btn:active,
 .emotion-btn.is-fired {
-  background: #c8f538;
-  border-color: #c8f538;
+  background: #0A84FF;
+  border-color: #0A84FF;
   color: #111214;
   transform: scale(0.96);
 }
@@ -2580,4 +2580,425 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 html.win7-ulw-mode .scheme-a-menu #render-mode-row,
 html.win7-ulw-mode .scheme-a-menu #collar-row {
   display: none !important;
+}
+
+
+/* ==========================================================================
+   Apple Design & macOS System Settings HIG Compliance Layer
+   (Constrained by dickwu/apple-design-skill & emilkowalski/skills apple-design)
+   ========================================================================== */
+:root {
+  color-scheme: light dark;
+  --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+  --apple-surface: rgba(28, 28, 30, 0.90);
+  --apple-group: rgba(44, 44, 46, 0.88);
+  --apple-muted: rgba(58, 58, 60, 0.72);
+  --apple-track: rgba(118, 118, 128, 0.26);
+  --apple-seg-active: rgba(99, 99, 102, 0.82);
+  --apple-text: #F5F5F7;
+  --apple-secondary: #98989F;
+  --apple-line: rgba(235, 235, 245, 0.11);
+  --apple-border: rgba(255, 255, 255, 0.15);
+  --apple-specular: rgba(255, 255, 255, 0.14);
+  --apple-accent: #0A84FF;
+  --apple-accent-hover: #409CFF;
+  --apple-accent-soft: rgba(10, 132, 255, 0.16);
+  --apple-danger: #FF453A;
+  --apple-danger-soft: rgba(255, 69, 58, 0.15);
+  --apple-ease: cubic-bezier(0.28, 0.11, 0.32, 1);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --apple-surface: rgba(246, 246, 248, 0.92);
+    --apple-group: rgba(255, 255, 255, 0.95);
+    --apple-muted: rgba(118, 118, 128, 0.12);
+    --apple-track: rgba(118, 118, 128, 0.16);
+    --apple-seg-active: #FFFFFF;
+    --apple-text: #1D1D1F;
+    --apple-secondary: #6E6E73;
+    --apple-line: rgba(60, 60, 67, 0.12);
+    --apple-border: rgba(0, 0, 0, 0.12);
+    --apple-specular: rgba(255, 255, 255, 0.85);
+    --apple-accent: #007AFF;
+    --apple-accent-hover: #0062CC;
+    --apple-accent-soft: rgba(0, 122, 255, 0.12);
+    --apple-danger: #FF3B30;
+    --apple-danger-soft: rgba(255, 59, 48, 0.12);
+  }
+}
+
+html,
+body,
+button,
+input,
+select {
+  font-family: var(--apple-font);
+}
+
+/* Instant pointer-down response (emilkowalski/skills §1) */
+button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition: transform 80ms ease-out;
+}
+
+/* Visible desktop keyboard focus (dickwu/apple-design-skill Lens 1) */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--apple-accent) !important;
+  outline-offset: 2px !important;
+}
+
+/* Main Floating Settings Window Surface */
+.floating-side-menu.scheme-a-menu {
+  padding: 12px;
+  background: var(--apple-surface);
+  backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  border: 0.5px solid var(--apple-border);
+  box-shadow: inset 0 1px 0 var(--apple-specular);
+  border-radius: 16px;
+  color: var(--apple-text);
+}
+
+.scheme-a-menu .menu-header-row {
+  padding: 2px 4px 8px 6px;
+  margin-bottom: 8px;
+  border-bottom: 0.5px solid var(--apple-line);
+}
+
+.scheme-a-menu .menu-header {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--apple-text);
+}
+
+.header-icon-btn,
+.scheme-a-menu .menu-close-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--apple-muted);
+  color: var(--apple-secondary);
+  border: 0.5px solid transparent;
+  transition: background 140ms var(--apple-ease), color 140ms var(--apple-ease);
+}
+
+.header-icon-btn:hover,
+.scheme-a-menu .menu-close-btn:hover {
+  background: var(--apple-track);
+  color: var(--apple-text);
+}
+
+.header-icon-btn.is-locked {
+  background: var(--apple-accent-soft);
+  border-color: var(--apple-accent);
+  color: var(--apple-accent);
+}
+
+/* macOS System Settings Segmented Tab Bar (segmented-controls.md) */
+.scheme-a-menu .menu-tabs.menu-tabs-3 {
+  padding: 3px;
+  margin: 0 0 10px;
+  border-radius: 10px;
+  background: var(--apple-track);
+  border: none;
+}
+
+.scheme-a-menu .menu-tab-btn {
+  padding: 6px 6px;
+  border-radius: 7.5px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--apple-secondary);
+  transition: background 160ms var(--apple-ease), color 160ms var(--apple-ease), box-shadow 160ms var(--apple-ease);
+}
+
+.scheme-a-menu .menu-tab-btn:hover {
+  color: var(--apple-text);
+  background: transparent;
+}
+
+.scheme-a-menu .menu-tab-btn.active {
+  background: var(--apple-seg-active);
+  color: var(--apple-text);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+}
+
+/* Grouped Inset Settings Cards (settings.md & ENE-macOS styles.css) */
+.scheme-a-menu .tab-panel {
+  gap: 8px;
+}
+
+.menu-card {
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--apple-group);
+  border: 0.5px solid var(--apple-line);
+}
+
+.card-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--apple-secondary);
+  letter-spacing: -0.004em;
+}
+
+.card-divider {
+  height: 0.5px;
+  background: var(--apple-line);
+  margin: 2px 0;
+}
+
+/* Breed Chips */
+.breed-chips .breed-pill {
+  height: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 0.5px solid var(--apple-line);
+  background: var(--apple-muted);
+  color: var(--apple-text);
+}
+
+.breed-chips .breed-pill.active {
+  background: var(--apple-accent);
+  border-color: var(--apple-accent);
+  color: #FFFFFF;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(10, 132, 255, 0.28);
+}
+
+.breed-chips .breed-pill.active .breed-swatch {
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+.breed-active-preview,
+.section-summary-pill,
+.tail-mode-badge,
+.port-pill,
+.treat-fed-badge {
+  color: var(--apple-accent);
+  background: var(--apple-accent-soft);
+  border: 0.5px solid rgba(10, 132, 255, 0.28);
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+/* Inline Setting Rows & Segmented Pickers */
+.setting-row {
+  min-height: 28px;
+}
+
+.setting-label,
+.toggle-row {
+  font-size: 12.2px;
+  letter-spacing: -0.006em;
+  color: var(--apple-text);
+}
+
+.seg-control {
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--apple-track);
+  border: none;
+}
+
+.seg-btn {
+  border-radius: 6px;
+  color: var(--apple-secondary);
+  font-size: 11.2px;
+  font-weight: 500;
+  padding: 4.5px 5px;
+  transition: background 150ms var(--apple-ease), color 150ms var(--apple-ease), box-shadow 150ms var(--apple-ease);
+}
+
+.seg-btn:hover {
+  color: var(--apple-text);
+  background: transparent;
+}
+
+.seg-btn.active {
+  background: var(--apple-accent);
+  color: #FFFFFF;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(10, 132, 255, 0.32);
+}
+
+/* Apple Sliders (sliders.md) */
+.scale-value-btn {
+  border-radius: 6px;
+  background: var(--apple-accent-soft);
+  color: var(--apple-accent);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+}
+
+.scale-value-btn:hover {
+  background: var(--apple-accent);
+  color: #FFFFFF;
+}
+
+.scale-slider {
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    var(--apple-accent) 0%,
+    var(--apple-accent) var(--pct, 61.5%),
+    var(--apple-track) var(--pct, 61.5%),
+    var(--apple-track) 100%
+  );
+}
+
+.scale-slider::-webkit-slider-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 0.5px solid rgba(0, 0, 0, 0.18);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+}
+
+.volume-mute-btn {
+  color: var(--apple-accent);
+  background: var(--apple-muted);
+  border-color: var(--apple-line);
+}
+
+/* Apple Switches (toggles.md) */
+.toggle-row {
+  min-height: 28px;
+  padding: 5px 4px;
+  border-radius: 8px;
+}
+
+.toggle-row:hover {
+  background: var(--apple-muted);
+}
+
+.toggle-row.is-on .section-icon {
+  color: var(--apple-accent);
+}
+
+.toggle-track {
+  width: 32px;
+  height: 19px;
+  border-radius: 999px;
+  background: var(--apple-track);
+  border: none;
+  transition: background 180ms var(--apple-ease);
+}
+
+.toggle-thumb {
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+  transition: transform 180ms var(--apple-ease);
+}
+
+.handover-switch[aria-checked="true"] .toggle-track,
+.toggle-row.is-on .toggle-track {
+  background: var(--apple-accent);
+}
+
+.handover-switch[aria-checked="true"] .toggle-thumb,
+.toggle-row.is-on .toggle-thumb {
+  transform: translateX(13px);
+  background: #FFFFFF;
+}
+
+/* Select, Hotkey & Action Buttons */
+.lang-select,
+.hotkey-record-btn {
+  border-radius: 8px;
+  border: 0.5px solid var(--apple-line);
+  background: var(--apple-muted);
+  color: var(--apple-text);
+}
+
+.lang-select:hover,
+.lang-select:focus,
+.hotkey-record-btn:hover {
+  border-color: var(--apple-accent);
+}
+
+.sub-action-btn,
+.mcp-copy-btn,
+.emotion-btn,
+.footer-btn {
+  border-radius: 8px;
+  border: 0.5px solid var(--apple-line);
+  background: var(--apple-muted);
+  color: var(--apple-text);
+  font-weight: 500;
+}
+
+.sub-action-btn:hover,
+.mcp-copy-btn:hover,
+.emotion-btn:hover,
+.footer-btn:hover {
+  background: var(--apple-accent-soft);
+  border-color: rgba(10, 132, 255, 0.42);
+  color: var(--apple-text);
+}
+
+.emotion-btn:active,
+.emotion-btn.is-fired,
+.treat-feed-btn,
+.update-toast-btn {
+  background: var(--apple-accent);
+  border-color: var(--apple-accent);
+  color: #FFFFFF;
+}
+
+.footer-btn.danger {
+  color: var(--apple-danger);
+  border-color: rgba(255, 69, 58, 0.28);
+  background: var(--apple-danger-soft);
+}
+
+.footer-btn.danger:hover {
+  background: rgba(255, 69, 58, 0.24);
+}
+
+/* Accessibility Media Queries (dickwu/apple-design-skill Lens 1 & emilkowalski/skills §14) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 120ms !important;
+    transform: none !important;
+  }
+  .handover-switch[aria-checked="true"] .toggle-thumb,
+  .toggle-row.is-on .toggle-thumb {
+    transform: translateX(13px) !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .floating-side-menu.scheme-a-menu {
+    background: #1C1C1E;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+  }
+  .menu-card {
+    background: #2C2C2E;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
 }

@@ -172,7 +172,16 @@
     "treat_flavor_tuna": "Тунец",
     "treat_flavor_chicken": "Курица",
     "treat_flavor_salmon": "Лосось",
-    "treat_flavor_bonito": "Бонито"
+    "treat_flavor_bonito": "Бонито",
+    "music_mode": "🎵 Ритм музыки",
+    "music_auto": "Авто",
+    "music_on": "Всегда",
+    "music_off": "Выкл",
+    "music_hint": "Определяет воспроизведение музыки и включает эквалайзер наушников",
+    "key_hud": "⌘ HUD клавиш (Apple Design)",
+    "key_hud_hint": "Показывает зажатые ⌘ / ⌥ / ⌃ / ⇧ и раскладку механической клавиатуры",
+    "shortcut_hints": "✨ Подсказки сочетаний при удержании",
+    "shortcut_hints_hint": "Удерживайте модификатор для показа горячих клавиш macOS"
   },
   "breeds": {
     "black": "Чёрный кот",
@@ -181,7 +190,8 @@
     "calico": "Трёхцветная",
     "tuxedo": "Кот-смокинг",
     "siamese": "Сиамский",
-    "dafeiyu": "🐳 BigFish"
+    "dafeiyu": "🐳 BigFish",
+    "ene": "🩵 ENE · Таканэ"
   },
   "toast": {
     "checking": "🔍 Проверка обновлений...",

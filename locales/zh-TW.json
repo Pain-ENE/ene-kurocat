@@ -172,7 +172,16 @@
     "treat_flavor_tuna": "鮪魚",
     "treat_flavor_chicken": "鮮雞肉",
     "treat_flavor_salmon": "鮭魚",
-    "treat_flavor_bonito": "海鹽鰹魚"
+    "treat_flavor_bonito": "海鹽鰹魚",
+    "music_mode": "🎵 聽歌律動",
+    "music_auto": "自動感知",
+    "music_on": "常駐開啟",
+    "music_off": "關閉",
+    "music_hint": "感知汽水音樂 / Apple Music / Spotify 等播放並開啟耳機頻譜律動",
+    "key_hud": "⌘ 按鍵狀態膠囊 (Apple HUD)",
+    "key_hud_hint": "實時顯示按住的 ⌘ / ⌥ / ⌃ / ⇧ 及機械鍵盤映射來源",
+    "shortcut_hints": "✨ 長按彈出快捷鍵提示",
+    "shortcut_hints_hint": "長按修飾鍵 0.38 秒展開當前應用常用 Mac 快捷鍵"
   },
   "breeds": {
     "black": "經典小黑貓",
@@ -181,7 +190,8 @@
     "calico": "三花貓",
     "tuxedo": "乳牛貓",
     "siamese": "暹羅貓",
-    "dafeiyu": "🐳 大肥魚"
+    "dafeiyu": "🐳 大肥魚",
+    "ene": "🩵 ENE · 榎本貴音"
   },
   "toast": {
     "checking": "🔍 正在檢查新版本...",

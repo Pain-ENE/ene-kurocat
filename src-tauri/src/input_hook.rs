@@ -1,5 +1,5 @@
 use serde::Serialize;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::sync::atomic::AtomicI32;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -626,8 +626,10 @@ pub fn start_global_hooks(app: AppHandle) {
     let app_for_mac = app.clone();
 
     // Dispatcher thread: deduplicates held key repeats & multi-channel macOS events,
-    // throttles mouse moves to ~60Hz, and reconciles lost KeyUp/MouseUp events (Fixes #3 & #4).
+    // throttles mouse moves to ~30Hz, and reconciles lost KeyUp/MouseUp events (Fixes #3 & #4).
     std::thread::spawn(move || {
+        #[cfg(target_os = "macos")]
+        macos_hook::elevate_current_thread_qos();
         let mut dedup = KeyDeduplicator::new();
         let mut suppressed_hotkey_vks = [false; 256];
         let mut last_emotion_hotkey_at = Instant::now() - Duration::from_secs(1);
@@ -751,8 +753,29 @@ pub fn start_global_hooks(app: AppHandle) {
                 }
             };
 
+        #[cfg(target_os = "macos")]
+        let has_held_macos_modifier_or_btn =
+            |dedup: &KeyDeduplicator, mouse_down: &[bool; 3]| -> bool {
+                mouse_down[0]
+                    || [
+                        0x10usize, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5,
+                        crate::mac_keycodes::VK_MAC_FN as usize,
+                    ]
+                    .into_iter()
+                    .any(|vk| dedup.logical_pressed[vk])
+            };
+
         loop {
-            let msg = match rx.recv_timeout(Duration::from_millis(450)) {
+            #[cfg(target_os = "macos")]
+            let wait_dur = if has_held_macos_modifier_or_btn(&dedup, &mouse_down) {
+                Duration::from_millis(180)
+            } else {
+                Duration::from_millis(450)
+            };
+            #[cfg(not(target_os = "macos"))]
+            let wait_dur = Duration::from_millis(450);
+
+            let msg = match rx.recv_timeout(wait_dur) {
                 Ok(m) => Some(m),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -943,7 +966,50 @@ pub fn start_global_hooks(app: AppHandle) {
                     reconcile_windows_held_state(&app, &mut dedup, &mut mouse_down);
                 }
             }
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            {
+                let now = Instant::now();
+                if has_held_macos_modifier_or_btn(&dedup, &mouse_down)
+                    && now.duration_since(last_reconcile) >= Duration::from_millis(180)
+                {
+                    last_reconcile = now;
+                    if mouse_down[0] && !macos_hook::is_left_mouse_down() {
+                        mouse_down[0] = false;
+                        emit_input(
+                            &app,
+                            InputEvent::MouseUp {
+                                button: "left".to_string(),
+                            },
+                        );
+                    }
+                    let flags = macos_hook::current_session_modifier_flags();
+                    for vk in macos_stale_modifier_vks_to_release(&dedup.logical_pressed, flags) {
+                        let idx = vk as usize;
+                        let held_long_enough = dedup.last_down[idx]
+                            .map(|(down_at, _)| {
+                                now.saturating_duration_since(down_at) >= Duration::from_millis(140)
+                            })
+                            .unwrap_or(true);
+                        if !held_long_enough {
+                            continue;
+                        }
+                        dedup.logical_pressed[idx] = false;
+                        dedup.last_down[idx] = None;
+                        pause_matcher.on_key_up(vk);
+                        if is_alt_vk(vk)
+                            && !(dedup.logical_pressed[0x12]
+                                || dedup.logical_pressed[0xA4]
+                                || dedup.logical_pressed[0xA5])
+                        {
+                            ALT_HELD.store(false, Ordering::Relaxed);
+                        }
+                        if !PASSWORD_PRIVACY_ACTIVE.load(Ordering::Relaxed) {
+                            emit_input(&app, InputEvent::KeyUp { vk, scan: 0 });
+                        }
+                    }
+                }
+            }
+            #[cfg(all(not(windows), not(target_os = "macos")))]
             let _ = &mut last_reconcile;
         }
     });
@@ -996,6 +1062,42 @@ fn normalize_screen_point(x: i32, y: i32) -> (f64, f64) {
     let nx = ((x as f64 - vx) / vw).clamp(0.0, 1.0);
     let ny = ((y as f64 - vy) / vh).clamp(0.0, 1.0);
     (nx, ny)
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn macos_stale_modifier_vks_to_release(
+    logical_pressed: &[bool; 512],
+    session_flags: u64,
+) -> Vec<u32> {
+    const MASK_SHIFT: u64 = 1 << 17;
+    const MASK_CONTROL: u64 = 1 << 18;
+    const MASK_OPTION: u64 = 1 << 19;
+    const MASK_COMMAND: u64 = 1 << 20;
+    const MASK_FN: u64 = 1 << 23;
+
+    let checks: &[(u32, u64)] = &[
+        (0x5B, MASK_COMMAND),
+        (0x5C, MASK_COMMAND),
+        (0x12, MASK_OPTION),
+        (0xA4, MASK_OPTION),
+        (0xA5, MASK_OPTION),
+        (0x11, MASK_CONTROL),
+        (0xA2, MASK_CONTROL),
+        (0xA3, MASK_CONTROL),
+        (0x10, MASK_SHIFT),
+        (0xA0, MASK_SHIFT),
+        (0xA1, MASK_SHIFT),
+        (crate::mac_keycodes::VK_MAC_FN, MASK_FN),
+    ];
+
+    let mut out = Vec::new();
+    for &(vk, mask) in checks {
+        let idx = vk as usize;
+        if idx < logical_pressed.len() && logical_pressed[idx] && (session_flags & mask) == 0 {
+            out.push(vk);
+        }
+    }
+    out
 }
 
 #[cfg(target_os = "macos")]
@@ -1488,6 +1590,7 @@ pub mod macos_hook {
     const K_CG_HID_EVENT_TAP: u32 = 0;
     const K_CG_SESSION_EVENT_TAP: u32 = 1;
     const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
+    #[allow(dead_code)]
     const K_CG_EVENT_TAP_OPTION_DEFAULT: u32 = 0;
     const K_CG_EVENT_TAP_OPTION_LISTEN_ONLY: u32 = 1;
 
@@ -1664,6 +1767,26 @@ pub mod macos_hook {
         fn AXIsProcessTrusted() -> bool;
         fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> bool;
     }
+
+    extern "C" {
+        fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+    }
+
+    /// QOS_CLASS_USER_INTERACTIVE (0x21) schedules event tap & dispatcher threads on P-cores
+    /// without ever blocking WindowServer or starving behind background tasks.
+    pub fn elevate_current_thread_qos() {
+        const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+        unsafe {
+            let _ = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        }
+    }
+
+    static MAC_LAST_MOUSE_MS: AtomicU64 = AtomicU64::new(0);
+    static MAC_LAST_MOUSE_X: super::AtomicI32 = super::AtomicI32::new(i32::MIN);
+    static MAC_LAST_MOUSE_Y: super::AtomicI32 = super::AtomicI32::new(i32::MIN);
+    static MAC_DISPLAY_W_BITS: AtomicU64 = AtomicU64::new(0);
+    static MAC_DISPLAY_H_BITS: AtomicU64 = AtomicU64::new(0);
+    static MAC_DISPLAY_TS_MS: AtomicU64 = AtomicU64::new(0);
 
     static MAC_APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
     static HOOK_RUN_LOOP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
@@ -1971,9 +2094,23 @@ pub mod macos_hook {
     }
 
     pub fn main_display_size() -> (f64, f64) {
+        let now = super::monotonic_ms();
+        let cached_ts = MAC_DISPLAY_TS_MS.load(Ordering::Relaxed);
+        if cached_ts != 0 && now.saturating_sub(cached_ts) < 2_000 {
+            let w = f64::from_bits(MAC_DISPLAY_W_BITS.load(Ordering::Relaxed));
+            let h = f64::from_bits(MAC_DISPLAY_H_BITS.load(Ordering::Relaxed));
+            if w >= 1.0 && h >= 1.0 {
+                return (w, h);
+            }
+        }
         unsafe {
             let bounds = CGDisplayBounds(CGMainDisplayID());
-            (bounds.size.width.max(1.0), bounds.size.height.max(1.0))
+            let w = bounds.size.width.max(1.0);
+            let h = bounds.size.height.max(1.0);
+            MAC_DISPLAY_W_BITS.store(w.to_bits(), Ordering::Relaxed);
+            MAC_DISPLAY_H_BITS.store(h.to_bits(), Ordering::Relaxed);
+            MAC_DISPLAY_TS_MS.store(now, Ordering::Relaxed);
+            (w, h)
         }
     }
 
@@ -2187,10 +2324,29 @@ pub mod macos_hook {
                             crate::input_hook::record_regular_mouse_input();
                         }
                         let pt = CGEventGetLocation(event);
-                        let _ = tx.send(RawHookMsg::MouseMove {
-                            x: pt.x.round() as i32,
-                            y: pt.y.round() as i32,
-                        });
+                        let mx = pt.x.round() as i32;
+                        let my = pt.y.round() as i32;
+                        let prev_x = MAC_LAST_MOUSE_X.load(Ordering::Relaxed);
+                        let prev_y = MAC_LAST_MOUSE_Y.load(Ordering::Relaxed);
+                        if prev_x != i32::MIN
+                            && (mx - prev_x).abs() <= 1
+                            && (my - prev_y).abs() <= 1
+                        {
+                            return event;
+                        }
+                        let now_ms = crate::input_hook::monotonic_ms();
+                        let min_gap = if crate::game_detect::is_heavy_gpu_app_active() {
+                            50
+                        } else {
+                            33
+                        };
+                        let prev_ms = MAC_LAST_MOUSE_MS.load(Ordering::Relaxed);
+                        if now_ms.saturating_sub(prev_ms) >= min_gap {
+                            MAC_LAST_MOUSE_MS.store(now_ms, Ordering::Relaxed);
+                            MAC_LAST_MOUSE_X.store(mx, Ordering::Relaxed);
+                            MAC_LAST_MOUSE_Y.store(my, Ordering::Relaxed);
+                            let _ = tx.send(RawHookMsg::MouseMove { x: mx, y: my });
+                        }
                     }
                     K_CG_EVENT_LEFT_MOUSE_DOWN => {
                         let subtype = CGEventGetIntegerValueField(event, 3);
@@ -2436,6 +2592,7 @@ pub mod macos_hook {
     }
 
     fn run_hid_loop() {
+        elevate_current_thread_qos();
         initialize_input_permissions();
         // A single worker owns the HID manager, even if opening a device is slow.
         // Other notifications can request a reconnect without spawning more workers.
@@ -2528,9 +2685,12 @@ pub mod macos_hook {
     const K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE: i32 = 0;
     const K_CG_MOUSE_BUTTON_LEFT: u32 = 0;
 
+    pub fn current_session_modifier_flags() -> u64 {
+        unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE) }
+    }
+
     pub fn is_alt_pressed() -> bool {
-        let flags = unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE) };
-        (flags & FLAG_OPTION) != 0
+        (current_session_modifier_flags() & FLAG_OPTION) != 0
     }
 
     pub fn is_left_mouse_down() -> bool {
@@ -2543,6 +2703,7 @@ pub mod macos_hook {
     }
 
     fn run_event_tap_loop() {
+        elevate_current_thread_qos();
         let rl = unsafe { CFRunLoopGetCurrent() };
         HOOK_RUN_LOOP.store(rl, Ordering::Release);
         initialize_input_permissions();
@@ -2581,28 +2742,21 @@ pub mod macos_hook {
                     ensure_appkit_keyboard_monitor();
                 }
 
-                // Channel 1 (#63): CGEventTap (mouse + keyboard).
-                // On macOS 15/26, a LISTEN_ONLY tap can succeed for mouse events while silently
-                // dropping keyboard events when ListenEvent TCC lags behind Accessibility or on
-                // external Bluetooth keyboards. When Accessibility is granted, prefer an
-                // Accessibility-backed HID-level pass-through tap (our callback only does an O(1)
-                // non-blocking channel send), then fall back to Session / ListenOnly / mouse-only.
+                // Channel 1 (#63 + zero-latency optimization): Passive `LISTEN_ONLY` CGEventTap.
+                // NEVER install a synchronous `K_CG_EVENT_TAP_OPTION_DEFAULT` filter tap on mouse
+                // or keyboard events: an active filter tap forces macOS WindowServer to block every
+                // OS-wide keystroke and 1000Hz-8000Hz mouse move on synchronous Mach IPC into our
+                // process and back! Instead, we ALWAYS register `K_CG_EVENT_TAP_OPTION_LISTEN_ONLY`
+                // (100% asynchronous & zero input latency), while `IOHIDManager` (Channel 2) and
+                // passive `NSEvent` global monitor (Channel 3, backed by Accessibility) guarantee
+                // complete keyboard coverage even on Bluetooth/Karabiner setups or when ListenEvent
+                // lags behind Accessibility.
                 let mut tap_has_kb = true;
                 let mut tap: CFMachPortRef = std::ptr::null_mut();
-                let attempts: &[(u32, u32)] = if ax_ok {
-                    &[
-                        (K_CG_HID_EVENT_TAP, K_CG_EVENT_TAP_OPTION_DEFAULT),
-                        (K_CG_SESSION_EVENT_TAP, K_CG_EVENT_TAP_OPTION_DEFAULT),
-                        (K_CG_HID_EVENT_TAP, K_CG_EVENT_TAP_OPTION_LISTEN_ONLY),
-                        (K_CG_SESSION_EVENT_TAP, K_CG_EVENT_TAP_OPTION_LISTEN_ONLY),
-                    ]
-                } else {
-                    &[
-                        (K_CG_HID_EVENT_TAP, K_CG_EVENT_TAP_OPTION_LISTEN_ONLY),
-                        (K_CG_SESSION_EVENT_TAP, K_CG_EVENT_TAP_OPTION_LISTEN_ONLY),
-                        (K_CG_SESSION_EVENT_TAP, K_CG_EVENT_TAP_OPTION_DEFAULT),
-                    ]
-                };
+                let attempts: &[(u32, u32)] = &[
+                    (K_CG_HID_EVENT_TAP, K_CG_EVENT_TAP_OPTION_LISTEN_ONLY),
+                    (K_CG_SESSION_EVENT_TAP, K_CG_EVENT_TAP_OPTION_LISTEN_ONLY),
+                ];
                 for &(loc, opt) in attempts {
                     tap = CGEventTapCreate(
                         loc,
@@ -3896,5 +4050,20 @@ mod tests {
 
         // Disabled hotkey never triggers
         assert!(!m.on_key_down(0x78, "", false));
+    }
+
+    #[test]
+    fn macos_modifier_reconciliation_releases_swallowed_flags_without_touching_active_modifiers() {
+        let mut pressed = [false; 512];
+        pressed[0x5B] = true; // Left Command
+        pressed[0xA4] = true; // Left Option
+        pressed[0xA0] = true; // Left Shift
+        pressed[crate::mac_keycodes::VK_MAC_FN as usize] = true; // Fn
+        pressed[0x41] = true; // Regular 'A' key (must never be touched by modifier reconciler)
+
+        // Suppose Option (1<<19) is still physically held, while Command/Shift/Fn were swallowed by Mission Control / Spotlight
+        let session_flags: u64 = 1 << 19;
+        let stale = macos_stale_modifier_vks_to_release(&pressed, session_flags);
+        assert_eq!(stale, vec![0x5B, 0xA0, crate::mac_keycodes::VK_MAC_FN]);
     }
 }

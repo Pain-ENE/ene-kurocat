@@ -172,7 +172,16 @@
     "treat_flavor_tuna": "Atún",
     "treat_flavor_chicken": "Pollo",
     "treat_flavor_salmon": "Salmón",
-    "treat_flavor_bonito": "Bonito"
+    "treat_flavor_bonito": "Bonito",
+    "music_mode": "🎵 Ritmo musical",
+    "music_auto": "Auto",
+    "music_on": "Siempre",
+    "music_off": "Apagado",
+    "music_hint": "Detecta reproducción de música del sistema y anima los auriculares",
+    "key_hud": "⌘ HUD de teclas (Apple Design)",
+    "key_hud_hint": "Muestra en vivo ⌘ / ⌥ / ⌃ / ⇧ y el mapeo del teclado mecánico",
+    "shortcut_hints": "✨ Atajos al mantener pulsado",
+    "shortcut_hints_hint": "Mantén pulsado un modificador para ver atajos útiles de macOS"
   },
   "breeds": {
     "black": "Gato Negro",
@@ -181,7 +190,8 @@
     "calico": "Calicó",
     "tuxedo": "Gato Esmoquin",
     "siamese": "Siamés",
-    "dafeiyu": "🐳 BigFish"
+    "dafeiyu": "🐳 BigFish",
+    "ene": "🩵 ENE · Takane"
   },
   "toast": {
     "checking": "🔍 Buscando actualizaciones...",

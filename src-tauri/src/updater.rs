@@ -15,6 +15,10 @@ const BG_UPDATE_SLEEP_STEP_SECS: u64 = 60;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+// This macOS distribution bundles ENE code and artwork inside the executable.
+// Upstream macOS packages replace that executable with the stock renderer.
+pub const USE_UPSTREAM_RELEASES: bool = false;
+
 static LATEST_UPDATE_CACHE: OnceLock<Mutex<Option<UpdateInfo>>> = OnceLock::new();
 
 pub fn get_cached_update_info() -> Option<UpdateInfo> {
@@ -703,6 +707,9 @@ fn fetch_latest_release_json() -> Result<String, String> {
 }
 
 pub fn check_latest_update() -> Result<UpdateInfo, String> {
+    if !USE_UPSTREAM_RELEASES {
+        return Err("ENE 定制版使用本地构建 / ENE uses local builds".into());
+    }
     let raw_json = fetch_latest_release_json()?;
     let rel: GhRelease = serde_json::from_str(&raw_json)
         .map_err(|e| format!("解析最新版本信息失败: {}", e))?;
@@ -1130,6 +1137,9 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
 }
 
 pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), String> {
+    if !USE_UPSTREAM_RELEASES {
+        return Err("请使用 ENE-KuroCat Releases / Use ENE-KuroCat Releases".into());
+    }
     if !info.has_update {
         emit_progress(
             app,
@@ -1147,7 +1157,7 @@ pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), S
 
     #[cfg(target_os = "macos")]
     {
-        return install_macos_update(app, &info);
+        return Err("原版更新包与 ENE 定制版不兼容 / Stock updates are incompatible with ENE".into());
     }
 
     #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -1200,6 +1210,7 @@ fn sleep_interval_with_wake_detect(target_secs: u64) {
 }
 
 pub fn start_background_update_checker(app: AppHandle) {
+    if !USE_UPSTREAM_RELEASES { return; }
     std::thread::spawn(move || {
         // Gentle initial delay after launch so startup stays instant & quiet
         std::thread::sleep(std::time::Duration::from_secs(BG_UPDATE_INITIAL_DELAY_SECS));

@@ -172,7 +172,16 @@
     "treat_flavor_tuna": "참치",
     "treat_flavor_chicken": "닭가슴살",
     "treat_flavor_salmon": "연어",
-    "treat_flavor_bonito": "가다랑어"
+    "treat_flavor_bonito": "가다랑어",
+    "music_mode": "🎵 음악 리듬 감지",
+    "music_auto": "자동",
+    "music_on": "항상 켜기",
+    "music_off": "끄기",
+    "music_hint": "Apple Music / Spotify 등 음악 재생 시 헤드폰 이퀄라이저 리듬 활성화",
+    "key_hud": "⌘ 보조키 캡슐 HUD (Apple Design)",
+    "key_hud_hint": "누르고 있는 ⌘ / ⌥ / ⌃ / ⇧ 및 기계식 키보드 매핑 표시",
+    "shortcut_hints": "✨ 길게 눌러 단축키 힌트 보기",
+    "shortcut_hints_hint": "보조키를 길게 누르면 현재 앱의 자주 쓰는 Mac 단축키 표시"
   },
   "breeds": {
     "black": "검은 고양이",
@@ -181,7 +190,8 @@
     "calico": "삼색이",
     "tuxedo": "턱시도",
     "siamese": "샴 고양이",
-    "dafeiyu": "🐳 고래소녀"
+    "dafeiyu": "🐳 고래소녀",
+    "ene": "🩵 ENE · 에노모토 타카네"
   },
   "toast": {
     "checking": "🔍 업데이트 확인 중...",

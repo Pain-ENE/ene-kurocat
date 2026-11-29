@@ -1,0 +1,350 @@
+/* Apple Human Interface Guidelines (macOS Sequoia / Tahoe Vibrancy & Keycap System) */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root {
+  --hud-bg: rgba(28, 28, 32, 0.78);
+  --hud-border-outer: rgba(255, 255, 255, 0.18);
+  --hud-border-inner: rgba(255, 255, 255, 0.08);
+  --hud-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.24);
+  --hud-text-primary: rgba(255, 255, 255, 0.96);
+  --hud-text-secondary: rgba(235, 235, 245, 0.64);
+  --hud-text-tertiary: rgba(235, 235, 245, 0.44);
+  --hud-key-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%);
+  --hud-key-border: rgba(255, 255, 255, 0.22);
+  --hud-key-shadow: 0 2px 0 rgba(0, 0, 0, 0.34), inset 0 0.5px 0 rgba(255, 255, 255, 0.28);
+  --hud-row-hover: rgba(255, 255, 255, 0.06);
+  --hud-divider: rgba(255, 255, 255, 0.10);
+  --apple-blue: #0a84ff;
+  --apple-indigo: #5e5ce6;
+  --apple-teal: #64d2ff;
+  --apple-amber: #ffd60a;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --hud-bg: rgba(248, 248, 252, 0.82);
+    --hud-border-outer: rgba(0, 0, 0, 0.11);
+    --hud-border-inner: rgba(255, 255, 255, 0.72);
+    --hud-shadow: 0 18px 42px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
+    --hud-text-primary: rgba(20, 20, 24, 0.94);
+    --hud-text-secondary: rgba(60, 60, 67, 0.72);
+    --hud-text-tertiary: rgba(60, 60, 67, 0.50);
+    --hud-key-bg: linear-gradient(180deg, #ffffff 0%, #f2f2f7 100%);
+    --hud-key-border: rgba(0, 0, 0, 0.14);
+    --hud-key-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.12), inset 0 0.5px 0 #ffffff;
+    --hud-row-hover: rgba(0, 0, 0, 0.045);
+    --hud-divider: rgba(0, 0, 0, 0.08);
+    --apple-blue: #007aff;
+    --apple-indigo: #5856d6;
+    --apple-teal: #0071e3;
+  }
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent !important;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.hud-stage {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12px 16px 14px;
+  transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+}
+
+.hud-stage.is-hidden {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.96);
+}
+
+.hud-surface {
+  max-width: 536px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 0.5px solid var(--hud-border-outer);
+  box-shadow: var(--hud-shadow), inset 0 0.5px 0 var(--hud-border-inner);
+  border-radius: 20px;
+  padding: 8px 12px;
+  color: var(--hud-text-primary);
+  transition: border-radius 0.22s cubic-bezier(0.22, 1, 0.36, 1), padding 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hud-surface.is-expanded {
+  width: 528px;
+  border-radius: 22px;
+  padding: 11px 14px 13px;
+}
+
+.hud-pill-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hud-keycaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.apple-keycap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 11px;
+  background: var(--hud-key-bg);
+  border: 0.5px solid var(--hud-key-border);
+  box-shadow: var(--hud-key-shadow);
+  transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.apple-keycap.mod-cmd {
+  border-color: rgba(10, 132, 255, 0.58);
+  background: linear-gradient(180deg, rgba(10, 132, 255, 0.28) 0%, rgba(10, 132, 255, 0.14) 100%);
+}
+
+.apple-keycap.mod-opt {
+  border-color: rgba(94, 92, 230, 0.56);
+  background: linear-gradient(180deg, rgba(94, 92, 230, 0.26) 0%, rgba(94, 92, 230, 0.12) 100%);
+}
+
+.apple-keycap.mod-ctrl {
+  border-color: rgba(100, 210, 255, 0.5);
+  background: linear-gradient(180deg, rgba(100, 210, 255, 0.22) 0%, rgba(100, 210, 255, 0.10) 100%);
+}
+
+.apple-keycap.mod-key {
+  padding: 5px 11px;
+  font-weight: 600;
+}
+
+.keycap-glyph {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.keycap-labels {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+
+.keycap-name {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.keycap-sub {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--hud-text-secondary);
+}
+
+.hud-plus {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hud-text-tertiary);
+}
+
+.hud-action-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--apple-blue);
+  padding: 4px 10px;
+  border-radius: 999px;
+  letter-spacing: -0.01em;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.35);
+}
+
+.hud-hold-ring-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+}
+
+.hud-hold-ring {
+  transform: rotate(-90deg);
+}
+
+.hud-hold-track {
+  fill: none;
+  stroke: var(--hud-divider);
+  stroke-width: 2.2;
+}
+
+.hud-hold-progress {
+  fill: none;
+  stroke: var(--apple-blue);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 47.12;
+  stroke-dashoffset: 47.12;
+}
+
+/* Long-press Apple Cheat-Sheet */
+.hud-sheet {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 0.5px solid var(--hud-divider);
+  animation: sheetReveal 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sheetReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hud-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hud-sheet-title-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.hud-app-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7.5px;
+  border-radius: 999px;
+  background: rgba(10, 132, 255, 0.18);
+  color: var(--apple-blue);
+  border: 0.5px solid rgba(10, 132, 255, 0.32);
+  white-space: nowrap;
+}
+
+.hud-combo-subtitle {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--hud-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-pc-map-tip {
+  font-size: 10px;
+  color: var(--hud-text-tertiary);
+  white-space: nowrap;
+}
+
+.hud-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5.5px 8px;
+  border-radius: 9px;
+  background: var(--hud-row-hover);
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.shortcut-row.is-triggered {
+  background: var(--apple-blue);
+  color: #ffffff;
+  transform: scale(1.015);
+}
+
+.shortcut-row.is-triggered .shortcut-win-note,
+.shortcut-row.is-triggered .mini-kbd {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.shortcut-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shortcut-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.22;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shortcut-win-note {
+  font-size: 9.5px;
+  color: var(--hud-text-tertiary);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.mini-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5.5px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--hud-key-bg);
+  border: 0.5px solid var(--hud-key-border);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.16);
+}
