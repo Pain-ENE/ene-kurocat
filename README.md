@@ -6,6 +6,8 @@ ENE 是一只会陪你打字的桌宠。她用蓝色运动服的袖口轻敲键�
 
 ## 下载
 
+使用能操作本机的豆包或其他桌面 Agent 时，可以直接复制[自动安装提示词](docs/agent-install.zh-CN.md)，让它识别系统并安装最新正式版。
+
 在 [Releases](https://github.com/Pain-ENE/ene-kurocat/releases) 选择平台。Windows 10/11 x64 使用 NSIS 安装程序，桌面渲染依赖 Microsoft Edge WebView2。macOS 使用 Universal 应用包，解压后打开 ENE-KuroCat.app。macOS 的全局键盘反馈需要在系统设置中授予输入监控权限。此项目的 macOS 构建使用临时签名。
 
 键盘反馈包含左右手敲击、按键气泡和长按修饰键提示。Windows 显示 Win、Alt、Ctrl，macOS 显示映射后的 Command、Option 和 Control。Windows 自动听歌动画读取系统媒体会话，需要播放器向 Windows 报告播放状态。macOS 也支持汽水音乐音频子进程的输出检测。
