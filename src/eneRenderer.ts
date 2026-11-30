@@ -1,12 +1,7 @@
+import { portraitHeight, fingertips, drawDeskArm, type HandPose, type Point } from './eneDeskRig';
 import { getActiveLocale } from './i18n';
-import deskPortrait from './assets/ene/ene_desk_portrait.png';
-import liftedUrl from './assets/ene/ene_lifted.png';
-import restSitUrl from './assets/ene/ene_rest_sit.png';
-import restSitBlinkUrl from './assets/ene/ene_rest_sit_blink.png';
-import restProneUrl from './assets/ene/ene_rest_prone.png';
-import restProneBlinkUrl from './assets/ene/ene_rest_prone_blink.png';
-import peekLeftUrl from './assets/ene/ene_peek_left.png';
-import peekRightUrl from './assets/ene/ene_peek_right.png';
+import deskPortrait from './assets/ene/ene_companion_atlas.png';
+import posesUrl from './assets/ene/ene_companion_poses.png';
 import type { DaFeiYuLayout } from './dafeiyuRenderer';
 
 export type EneRestStage = 'none' | 'sit' | 'prone';
@@ -18,6 +13,7 @@ export interface EneStateExtras {
   dragVelY: number;
   dizzyAmount: number;
   dizzyPhase: number;
+  mouseSurface?: { x: number; y: number; pad: boolean; middle: boolean };
   musicActive: boolean;
   musicPaused?: boolean;
   musicPlayer: string | null;
@@ -28,13 +24,12 @@ export interface EneStateExtras {
 }
 
 interface HandState {
-  x: number;
-  y: number;
-  tx: number;
-  ty: number;
+  tip?: Point;
+  pose?: HandPose;
+  target?: () => Point;
   lastAt: number;
   squash: number;
-  heldVks: Set<number>;
+  heldVks: Map<number, () => Point>;
 }
 
 interface CyberRipple {
@@ -65,10 +60,6 @@ function resolveEneMetrics(layout: DaFeiYuLayout) {
       charX: 274,
       topY: 130,
       drawW: 392,
-      mouseShiftTyping: -68,
-      mouseShiftIdle: -92,
-      typingShiftAmp: 15,
-      maxMouseReach: 112,
     };
   }
   if (id === '98') {
@@ -76,33 +67,25 @@ function resolveEneMetrics(layout: DaFeiYuLayout) {
       charX: 238,
       topY: 130,
       drawW: 388,
-      mouseShiftTyping: -48,
-      mouseShiftIdle: -66,
-      typingShiftAmp: 13,
-      maxMouseReach: 108,
     };
   }
   return {
     charX: 212,
     topY: 132,
     drawW: 384,
-    mouseShiftTyping: -34,
-    mouseShiftIdle: -38,
-    typingShiftAmp: 12,
-    maxMouseReach: 104,
   };
 }
 
 const englishLines: Record<string, string> = {
-  '嗯？这次是有事，还是又想戳我？': 'Need me, or just poking?',
-  '喂——别老戳奇奇怪怪的地方啊！': 'Hey, that tickles!',
-  '我在呢，你想好了再叫我♪': 'Right here when you need me ♪',
-  '你在发呆？那我先坐键盘上歇会儿咯。': 'Saving you a seat.',
-  '先停一会儿吧，我们不用跟时钟比赛……': 'Time for a breather…',
-  '喂——挪位置可以，先打个招呼啊！': 'Hey! Where are we going?',
+  '嗯？我在呀。': 'I’m here.',
+  '嘿嘿，有点痒。': 'Hey, that tickles!',
+  '再摸一下？♪': 'One more pat? ♪',
+  '我坐这儿陪你。': 'I’ll sit with you.',
+  '借你的键盘眯一会儿……': 'Just resting my eyes…',
+  '咦，要去哪里呀？': 'Hey! Where are we going?',
   '知道就好……倒也不用突然这么认真。': 'Okay, okay. You got me.',
-  '哼哼，偶尔被主人夸一下也不错啦♪': 'I could get used to this ♪',
-  '好了，先检查一遍，再夸我也来得及！': 'One last check first!',
+  '喜欢这里。♪': 'I could get used to this ♪',
+  '陪你再写一行。': 'One more line together.',
   '手速全开！蓝色电子形态同步加速中 ⚡': 'Keeping up with you ⚡',
 };
 
@@ -111,19 +94,15 @@ export class EneCatgirlRenderer {
     deskIdle: HTMLImageElement;
 
 
-    lifted: HTMLImageElement;
-    restSit: HTMLImageElement;
-    restSitBlink: HTMLImageElement;
-    restProne: HTMLImageElement;
-    restProneBlink: HTMLImageElement;
-    peekLeft: HTMLImageElement;
-    peekRight: HTMLImageElement;
+    poses: HTMLImageElement;
   } | null = null;
 
   private lastKeyAt = -10000;
   private lastKeyGazeAt = -10000;
   private lastKeyPtX = 210;
   private lastKeyPtY = 350;
+  private mouseGesture: HandPose = 'grip';
+  private wheelDirection = 1;
   private lastMouseClickAt = -10000;
   private keyTimes: number[] = [];
   private typingHeat = 0;
@@ -135,8 +114,8 @@ export class EneCatgirlRenderer {
   private waveUntil = -10000;
 
   private bodyShiftX = 0;
-  private bodyShiftVel = 0;
   private bodyShiftTarget = 0;
+  private typingLean = 0;
   private bodyTilt = 0;
   private bodyTiltVel = 0;
   private bodyTiltTarget = 0;
@@ -169,25 +148,8 @@ export class EneCatgirlRenderer {
   private shyLineIdx = 0;
   private pokeLineIdx = 0;
 
-  private leftHand: HandState = {
-    x: 176,
-    y: 322,
-    tx: 176,
-    ty: 322,
-    lastAt: -10000,
-    squash: 0,
-    heldVks: new Set<number>(),
-  };
-
-  private rightHand: HandState = {
-    x: 262,
-    y: 322,
-    tx: 262,
-    ty: 322,
-    lastAt: -10000,
-    squash: 0,
-    heldVks: new Set<number>(),
-  };
+  private leftHand: HandState = { lastAt: -10000, squash: 0, heldVks: new Map() };
+  private rightHand: HandState = { lastAt: -10000, squash: 0, heldVks: new Map() };
 
   private remotePulse = {
     slapAt: -10000,
@@ -210,13 +172,7 @@ export class EneCatgirlRenderer {
         deskIdle: mk(deskPortrait),
 
 
-        lifted: mk(liftedUrl),
-        restSit: mk(restSitUrl),
-        restSitBlink: mk(restSitBlinkUrl),
-        restProne: mk(restProneUrl),
-        restProneBlink: mk(restProneBlinkUrl),
-        peekLeft: mk(peekLeftUrl),
-        peekRight: mk(peekRightUrl),
+        poses: mk(posesUrl),
       };
     }
     return this.sprites;
@@ -250,17 +206,20 @@ export class EneCatgirlRenderer {
     this.bodyBob = Math.min(1.5, this.bodyBob + 0.6);
     this.blushLevel = Math.min(1, this.blushLevel + 0.5);
     const lines = [
-      '嗯？这次是有事，还是又想戳我？',
-      '喂——别老戳奇奇怪怪的地方啊！',
-      '我在呢，你想好了再叫我♪',
+      '嗯？我在呀。',
+      '嘿嘿，有点痒。',
+      '再摸一下？♪',
     ];
     this.showSpeech('poke', lines[this.pokeLineIdx++ % lines.length], now, 2600, 1200);
   }
 
   public onPrivacyModeChanged(active: boolean): void {
     if (active) {
-      this.leftHand.heldVks.clear();
-      this.rightHand.heldVks.clear();
+      for (const hand of [this.leftHand, this.rightHand]) {
+        hand.heldVks.clear();
+        hand.target = undefined;
+        hand.tip = undefined;
+      }
       this.remotePulse.heldVks.clear();
       this.ripples.length = 0;
       if (this.restStage !== 'none') {
@@ -279,15 +238,9 @@ export class EneCatgirlRenderer {
     this.rightHand.squash = 0.32;
   }
 
-  public resetLeftHandForMouse(now = performance.now()): void {
-    this.leftHand.heldVks.clear();
-    this.leftHand.lastAt = -10000;
-    if (this.restStage !== 'none') {
-      this.setRestStage('none', now);
-    }
-  }
-
-  public onMouseAction(now = performance.now()): void {
+  public onMouseAction(gesture: HandPose, now: number, delta = 0): void {
+    this.mouseGesture = gesture;
+    this.wheelDirection = Math.sign(delta) || 1;
     this.lastMouseClickAt = now;
     this.leftHand.squash = 0.72;
     if (this.restStage !== 'none') {
@@ -332,9 +285,9 @@ export class EneCatgirlRenderer {
     this.restTransitionT = 0;
     this.landingSquashVel += next === 'none' ? -4.2 : 3.8;
     if (next === 'sit') {
-      this.showSpeech('rest_sit', '你在发呆？那我先坐键盘上歇会儿咯。', now, 3000, 8000);
+      this.showSpeech('rest_sit', '我坐这儿陪你。', now, 3000, 8000);
     } else if (next === 'prone') {
-      this.showSpeech('rest_prone', '先停一会儿吧，我们不用跟时钟比赛……', now, 3200, 10000);
+      this.showSpeech('rest_prone', '借你的键盘眯一会儿……', now, 3200, 10000);
     }
   }
 
@@ -344,6 +297,7 @@ export class EneCatgirlRenderer {
     layout: DaFeiYuLayout,
     repeat = false,
     useTail = false,
+    locate = () => targetPt,
   ): void {
     const now = performance.now();
     this.lastKeyAt = now;
@@ -385,32 +339,28 @@ export class EneCatgirlRenderer {
     // Even when `useTail` is flagged by the cat engine, ENE uses her nearest human hand so both hands type naturally!
     const mouseBusy =
       layout.mouseLeft || layout.mouseRight || now - layout.mouseActiveAt < 900;
-    const isLeft = !mouseBusy && targetPt.x < layout.kbCenterX - 6;
+    const isLeft = targetPt.x < layout.kbCenterX && !(layout.mouseLeft || layout.mouseRight);
     const hand = isLeft ? this.leftHand : this.rightHand;
     const wasHeld = hand.heldVks.has(vk);
-    hand.heldVks.add(vk);
-    hand.tx = targetPt.x;
-    hand.ty = targetPt.y;
+    hand.heldVks.set(vk, locate);
+    hand.target = locate;
     hand.lastAt = now;
     if (!repeat || !wasHeld) {
       hand.squash = 1.0;
       this.spawnRipple(targetPt.x, targetPt.y);
     }
 
-    const metrics = resolveEneMetrics(layout);
-    const baseOffset = mouseBusy ? metrics.mouseShiftTyping : 0;
-    const normX = Math.max(
-      -1,
-      Math.min(1, (targetPt.x - layout.kbCenterX) / (layout.kbWidth * 0.45)),
-    );
-    this.bodyShiftTarget = baseOffset + normX * metrics.typingShiftAmp;
+    const normX = Math.max(-1, Math.min(1, (targetPt.x - layout.kbCenterX) / (layout.kbWidth * .5)));
+    this.typingLean = Math.sign(normX) * Math.max(0, Math.abs(normX) - .7) * 24;
     this.bodyTiltTarget = (mouseBusy ? -0.045 : 0) + normX * 0.048;
   }
 
   public onKeyUp(vk: number): void {
     const now = performance.now();
-    this.leftHand.heldVks.delete(vk);
-    this.rightHand.heldVks.delete(vk);
+    for (const hand of [this.leftHand, this.rightHand]) {
+      if (!hand.heldVks.delete(vk)) continue;
+      for (const locate of hand.heldVks.values()) hand.target = locate;
+    }
     if (this.remotePulse.heldVks.delete(vk) && this.remotePulse.heldVks.size === 0) {
       this.remotePulse.releaseAt = now;
     }
@@ -430,6 +380,35 @@ export class EneCatgirlRenderer {
     this.ensureSprites();
     const metrics = resolveEneMetrics(layout);
     const desk = this.deskFrame(layout);
+    for (const side of ['left', 'right'] as const) {
+      const hand = side === 'left' ? this.leftHand : this.rightHand;
+      const unit = desk.size / 384;
+      const rest = { x: desk.x + fingertips[side].x * unit,
+        y: desk.y + fingertips[side].y * unit };
+      if (!hand.heldVks.size && now - hand.lastAt > 100) hand.target = undefined;
+      let aim = hand.target?.() ?? rest;
+      hand.pose = hand.target ? 'type' : 'rest';
+      const surface = extras.mouseSurface;
+      if (side === 'left' && !hand.target && !layout.privacyMode && surface &&
+          (layout.mouseLeft || layout.mouseRight || surface.middle || now - layout.mouseActiveAt < 850)) {
+        const age = now - this.lastMouseClickAt;
+        hand.pose = layout.mouseLeft ? 'left' : layout.mouseRight ? 'right' : surface.middle ? 'middle'
+          : age < 170 ? this.mouseGesture : 'grip';
+        const localX = hand.pose === 'left' || hand.pose === 'grip' ? 6.5 : hand.pose === 'right' ? -6.5 : 0;
+        const localY = localX ? 9.5 : 8;
+        const c = Math.cos(-.05), s = Math.sin(-.05);
+        aim = surface.pad ? { x: surface.x, y: surface.y } : {
+          x: surface.x + localX * c - localY * s, y: surface.y + localX * s + localY * c };
+        // A moving hand approaches the surface from above before making contact.
+        if (hand.pose === 'grip') aim.y -= 2;
+      }
+      if (hand.pose === 'rest') aim.y += unit * (hand.squash * 6 -
+        (now < this.waveUntil ? 5 * (1 + Math.sin(now * .012)) : 0));
+      const tip = hand.tip ??= { ...rest };
+      const follow = 1 - Math.exp(-dt * (hand.pose === 'rest' ? 22 : 72));
+      tip.x += (aim.x - tip.x) * follow;
+      tip.y += (aim.y - tip.y) * follow;
+    }
     const target = now - this.lastKeyGazeAt < 180
       ? { x: this.lastKeyPtX, y: this.lastKeyPtY } : layout.cursor;
     const follow = 1 - Math.exp(-18 * dt);
@@ -450,7 +429,7 @@ export class EneCatgirlRenderer {
 
     const scruff = Math.max(0, Math.min(1.15, extras.scruffAmount));
     if (this.prevScruff <= 0.18 && scruff > 0.24) {
-      this.showSpeech('drag', '喂——挪位置可以，先打个招呼啊！', now, 2500, 4500);
+      this.showSpeech('drag', '咦，要去哪里呀？', now, 2500, 4500);
     }
     if (this.prevScruff > 0.25 && scruff <= 0.05) {
       this.landingSquashVel += 6.2 * Math.min(1, this.prevScruff);
@@ -466,8 +445,8 @@ export class EneCatgirlRenderer {
       this.waveUntil = Math.max(this.waveUntil, now + 900);
       const shyLines = [
         '知道就好……倒也不用突然这么认真。',
-        '哼哼，偶尔被主人夸一下也不错啦♪',
-        '好了，先检查一遍，再夸我也来得及！',
+        '喜欢这里。♪',
+        '陪你再写一行。',
       ];
       this.showSpeech('pet', shyLines[this.shyLineIdx % shyLines.length], now, 2800, 4800);
       if (now - this.lastSpeechAt < 50) this.shyLineIdx++;
@@ -508,7 +487,7 @@ export class EneCatgirlRenderer {
       !layout.privacyMode &&
       !isPeeking &&
       scruff < 0.1 &&
-      (layout.mouseLeft || layout.mouseRight || now - layout.mouseActiveAt < 900);
+      (layout.mouseLeft || layout.mouseRight || extras.mouseSurface?.middle === true || now - layout.mouseActiveAt < 900);
 
     const isActivelyPlaying = extras.musicActive && !extras.musicPaused && !layout.privacyMode;
     const idleSec = extras.idleSeconds ?? 0;
@@ -631,7 +610,10 @@ export class EneCatgirlRenderer {
         (now - layout.privacyTypingAt < 240 ? Math.sin(now * 0.04) * 0.016 : 0);
       this.bodyDiveY *= Math.exp(-9 * dt);
     } else if (mouseMode) {
-      this.bodyShiftTarget = metrics.mouseShiftIdle + (layout.mouseNX - 0.5) * 10;
+      const surface = extras.mouseSurface;
+      const holding = layout.mouseLeft || layout.mouseRight || surface?.middle;
+      // Pointer travel is handled by the arm. A deliberate grip gets a small lean.
+      this.bodyShiftTarget = surface && holding && !this.leftHand.target ? -23 : (isTyping ? this.typingLean : 0);
       this.bodyTiltTarget = -0.055 + musicSway * 0.45;
       this.bodyDiveY += (4 - this.bodyDiveY) * (1 - Math.exp(-10 * dt));
     } else if (!isTyping) {
@@ -639,13 +621,12 @@ export class EneCatgirlRenderer {
       this.bodyTiltTarget = musicSway;
       this.bodyDiveY *= Math.exp(-9 * dt);
     } else {
+      this.bodyShiftTarget = this.typingLean;
       this.bodyTiltTarget += musicSway * 0.4;
       this.bodyDiveY *= Math.exp(-9 * dt);
     }
 
-    const shiftAcc = (this.bodyShiftTarget - this.bodyShiftX) * 165 - this.bodyShiftVel * 18;
-    this.bodyShiftVel += shiftAcc * dt;
-    this.bodyShiftX += this.bodyShiftVel * dt;
+    this.bodyShiftX += (this.bodyShiftTarget - this.bodyShiftX) * (1 - Math.exp(-7 * dt));
 
     const tiltAcc = (this.bodyTiltTarget - this.bodyTilt) * 180 - this.bodyTiltVel * 17;
     this.bodyTiltVel += tiltAcc * dt;
@@ -789,129 +770,22 @@ export class EneCatgirlRenderer {
     }
   }
 
-  /**
-   * Renders the "Pick Up & Stretch (`抱起拉长`)" physics using authentic `ene-hop.png` (`600x900`),
-   * keeping her left (`x=0..226`) & right (`x=368..600`) wide bell sleeves intact while stretching
-   * 16 curved slices of her central royal-blue zipper waist (`x=226..368, y=370..412`)!
-   */
   private renderLiftedLongEne(
     ctx: CanvasRenderingContext2D,
     g: ReturnType<EneCatgirlRenderer['computeGeom']>,
     extras: EneStateExtras,
     now: number,
   ): void {
-    const sprites = this.ensureSprites();
-    const img = sprites.lifted;
-    if (!img.complete || img.naturalWidth <= 0) return;
-
-    const iw = img.naturalWidth;  // 600
-    const ih = img.naturalHeight; // 900
-    const scruff = Math.min(1.12, g.scruff);
-
-    const dispW = 248;
-    const dispH = dispW * (ih / iw); // 372
-    const scale = dispW / iw;
-
-    const velStretch = Math.max(-8, Math.min(22, -extras.dragVelY * 7.5));
-    const stretchPx = Math.max(0, scruff * 44 + velStretch * Math.min(1, scruff));
-    const swingAngle = Math.max(-0.34, Math.min(0.34, extras.scruffSwing * 0.17 * Math.min(1, scruff)));
-    const hipShiftX = Math.sin(swingAngle) * (stretchPx * 0.55 + 9 * scruff);
-    const slimX = 1 - Math.min(1, scruff) * 0.05;
-
-    const upperEndSy = 372;
-    const waistStartSy = 368;
-    const waistEndSy = 412;
-    const lowerStartSy = 408;
-    const waistCropX = 226;
-    const waistCropW = 142;
-    const lowerCropX = 136;
-    const lowerCropW = 332;
-
-    const topOriginY = -dispH * 0.45;
-    const baseWaistDispH = (waistEndSy - waistStartSy) * scale;
-    const stretchedWaistH = baseWaistDispH + stretchPx;
-
+    const img = this.ensureSprites().poses;
+    if (!img.complete || !img.naturalWidth) return;
+    const dispW = 220, dispH = 274, topOriginY = -125;
     ctx.save();
     ctx.translate(g.charCenterX, g.pivotY - 58);
-    ctx.rotate(this.bodyTilt * 0.7);
-
-    const waistBottomY = topOriginY + waistStartSy * scale + stretchedWaistH;
-    ctx.save();
-    ctx.translate(hipShiftX, waistBottomY);
-    ctx.rotate(swingAngle);
-    ctx.scale(slimX, 1 + Math.min(1, scruff) * 0.035);
-    ctx.drawImage(
-      img,
-      lowerCropX,
-      lowerStartSy,
-      lowerCropW,
-      ih - lowerStartSy,
-      -dispW * 0.5 + lowerCropX * scale,
-      -3 * scale,
-      lowerCropW * scale,
-      (ih - lowerStartSy) * scale,
-    );
-    ctx.restore();
-
-    const slices = 16;
-    const srcSliceH = (waistEndSy - waistStartSy) / slices;
-    const dstSliceH = stretchedWaistH / slices;
-    const waistTopY = topOriginY + waistStartSy * scale;
-    for (let i = 0; i < slices; i++) {
-      const t0 = i / slices;
-      const tMid = (i + 0.5) / slices;
-      const curveX = hipShiftX * (tMid * tMid * 0.75 + tMid * 0.25);
-      const sliceSlim = 1 - Math.sin(tMid * Math.PI) * Math.min(1, scruff) * 0.05;
-      const dstX = (-dispW * 0.5 + waistCropX * scale) * sliceSlim + curveX;
-      const dstW = waistCropW * scale * sliceSlim;
-      ctx.drawImage(
-        img,
-        waistCropX,
-        waistStartSy + t0 * (waistEndSy - waistStartSy),
-        waistCropW,
-        srcSliceH + 1.2,
-        dstX,
-        waistTopY + i * dstSliceH,
-        dstW,
-        dstSliceH + 1.1,
-      );
-    }
-
-    for (const s of [
-      { sx: 0, sw: 226 },
-      { sx: 368, sw: iw - 368 },
-    ]) {
-      ctx.drawImage(
-        img,
-        s.sx,
-        370,
-        s.sw,
-        84,
-        -dispW * 0.5 + s.sx * scale,
-        topOriginY + 370 * scale,
-        s.sw * scale,
-        84 * scale,
-      );
-    }
-
-    ctx.drawImage(
-      img,
-      0,
-      0,
-      iw,
-      upperEndSy,
-      -dispW * 0.5,
-      topOriginY,
-      dispW,
-      upperEndSy * scale,
-    );
-
-    this.drawHeadphoneMusicAura(
-      ctx,
-      { x: -dispW * 0.11, y: topOriginY + dispH * 0.16 },
-      { x: dispW * 0.13, y: topOriginY + dispH * 0.18 },
-      now,
-    );
+    ctx.rotate(this.bodyTilt * .7 + extras.scruffSwing * .10);
+    const stretch = Math.min(.10, Math.max(-.06, (g.scruff - extras.dragVelY * .15) * .065));
+    ctx.scale(1 - stretch * .3, 1 + stretch);
+    ctx.drawImage(img, 1532, 0, 548, 717, -dispW / 2, topOriginY, dispW, dispH);
+    this.drawHeadphoneMusicAura(ctx, { x: -42, y: topOriginY + 78 }, { x: 42, y: topOriginY + 78 }, now);
 
     if (extras.dizzyAmount > 0.15) {
       ctx.save();
@@ -942,14 +816,16 @@ export class EneCatgirlRenderer {
     const peekP = Math.max(0, Math.min(1, peekAmount));
 
     if (peekP > 0.45 && (extras.peekEdge === 'left' || extras.peekEdge === 'right')) {
-      const peekImg = extras.peekEdge === 'left' ? sprites.peekLeft : sprites.peekRight;
+      const peekImg = sprites.poses;
       if (peekImg.complete && peekImg.naturalWidth > 0) {
         ctx.save();
         const bob = Math.sin(now * 0.003) * 2.5;
         const size = 236;
         const x = extras.peekEdge === 'left' ? -12 : layout.logicalW - size + 12;
         const y = layout.kbCenterY - 210 + bob;
-        ctx.drawImage(peekImg, x, y, size, size);
+        ctx.translate(x + size / 2, y + size / 2);
+        ctx.rotate(extras.peekEdge === 'left' ? .14 : -.14);
+        ctx.drawImage(peekImg, 58, 8, 641, 695, -size * .46, -size / 2, size * .92, size);
         ctx.restore();
         return;
       }
@@ -970,11 +846,11 @@ export class EneCatgirlRenderer {
   }
 
   public deskFrame(layout: DaFeiYuLayout) {
-    const size = Math.min(222, layout.kbWidth * 0.91);
+    const size = 234;
     return {
       size,
-      x: layout.kbCenterX - size / 2 + this.bodyShiftX * 0.14,
-      y: layout.kbCenterY - layout.kbHeight * 0.30 - size + this.bodyBob * 1.2
+      x: layout.kbCenterX - size / 2 - (layout.mouseVisible ? 14 : 0) + this.bodyShiftX * .80,
+      y: layout.kbCenterY - layout.kbHeight * 0.30 - size * portraitHeight / 384 + this.bodyBob * 1.2
         - this.musicGlow * Math.abs(Math.sin(this.musicPhase)) * 1.6,
     };
   }
@@ -985,68 +861,65 @@ export class EneCatgirlRenderer {
     const { size, x, y } = this.deskFrame(layout);
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(size / 1254, size / 1254);
+    const unit = size / 384;
+    ctx.scale(unit, unit);
     if (!handsOnly) {
-      // Sleeves are drawn over the deck. Cut their matching rectangles out
-      // here so raised wrists never reveal a second resting hand underneath.
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, 1254, 1254);
-      ctx.rect(140, 1040, 435, 214);
-      ctx.rect(646, 1040, 434, 214);
-      ctx.clip('evenodd');
-      ctx.drawImage(img, 0, 0, 1254, 1254);
-      ctx.restore();
+      ctx.translate(192 - 550 * .43, 18);
+      ctx.scale(.43, .45);
+      ctx.drawImage(img, 110, 0, 875, 724, 110, 0, 875, 724);
       this.drawDeskEyes(ctx, img, now < this.blinkUntil || layout.privacyMode);
-      ctx.save();
-      ctx.scale(1254 / size, 1254 / size);
+      ctx.restore();
+      ctx.scale(1 / unit, 1 / unit);
       this.drawHeadphoneMusicAura(ctx, { x: size * .30, y: size * .34 },
         { x: size * .68, y: size * .32 }, now);
-      ctx.restore();
     } else {
-      // Composite only cuffs and fingers in front of the keycaps. Keep shoulders
-      // attached and let each fingertip land independently below its rest line.
-      const split = 1040;
-      for (const [left, right, pressure] of [[140, 575, this.leftHand.squash],
-                                             [646, 1080, this.rightHand.squash]]) {
-        const scale = img.naturalWidth / 1254;
-        const h = 1254 - split;
-        ctx.drawImage(img, left * scale, split * scale, (right-left) * scale, h * scale,
-          left, split, right-left, h + pressure * 20 - (now < this.waveUntil ? 15 * (1 + Math.sin(now * .012 + left)) : 0));
+      for (const side of ['left', 'right'] as const) {
+        const hand = side === 'left' ? this.leftHand : this.rightHand;
+        const tip = hand.tip ? { x: (hand.tip.x - x) / unit, y: (hand.tip.y - y) / unit }
+          : { x: fingertips[side].x, y: fingertips[side].y };
+        const age = now - this.lastMouseClickAt;
+        const scroll = hand.pose === 'scroll' ? this.wheelDirection * 7 * Math.sin(Math.PI * Math.min(1, age / 170)) : 0;
+        drawDeskArm(ctx, img, side, tip, hand.pose ?? 'rest', Math.min(1, age / 55), scroll);
       }
     }
     ctx.restore();
   }
 
+  private drawCompanionLids(ctx: CanvasRenderingContext2D, eyes: number[][]) {
+    for (const [x, y] of eyes) {
+      ctx.fillStyle = '#ffe3d9';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 33, 25, -.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x - 28, y);
+      ctx.quadraticCurveTo(x, y + 20, x + 28, y - 4);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#343459';
+      ctx.stroke();
+    }
+  }
+
   private drawDeskEyes(ctx: CanvasRenderingContext2D, img: HTMLImageElement, closed: boolean) {
     if (!closed && Math.abs(this.gazeX) + Math.abs(this.gazeY) < .025) return;
-    const sample = img.naturalWidth / 1254;
-    for (const [lx, ly, rx, ry, ux, uy, bx, by, cx, cy] of [
-      [504,438,587,453,548,393,538,504,558,447],
-      [686,421,760,402,715,380,730,488,717,422],
-    ]) {
+    for (const [cx, cy] of [[486,341], [614,335]]) {
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.quadraticCurveTo(ux, uy, rx, ry);
-      ctx.quadraticCurveTo(bx, by, lx, ly);
+      ctx.ellipse(cx, cy, 34, 26, -.08, 0, Math.PI * 2);
       ctx.clip();
-      ctx.fillStyle = closed ? '#ffdfcf' : '#fff8fa';
-      ctx.fillRect(lx-2, 365, rx-lx+4, 145);
       if (closed) {
-        ctx.strokeStyle = '#463444';
-        ctx.lineWidth = 6;
+        ctx.fillStyle = '#ffe3d9';
+        ctx.fillRect(cx-40, cy-33, 80, 66);
         ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.quadraticCurveTo((lx+rx)/2, (ly+ry)/2 + 22, rx, ry);
+        ctx.moveTo(cx-34, cy);
+        ctx.quadraticCurveTo(cx, cy+18, cx+34, cy-4);
+        ctx.strokeStyle = '#343459';
+        ctx.lineWidth = 4;
         ctx.stroke();
       } else {
-        const dx = this.gazeX * 18, dy = this.gazeY * 10;
-        ctx.beginPath();
-        ctx.ellipse(cx+dx, cy+dy, 28, 31, 0, 0, Math.PI*2);
-        ctx.clip();
-        ctx.drawImage(img, (cx-28)*sample,(cy-31)*sample,56*sample,62*sample,
-          cx-28+dx,cy-31+dy,56,62);
+        const dx = this.gazeX * 5, dy = this.gazeY * 2.5;
+        ctx.drawImage(img, cx-43, cy-34, 86, 68, cx-43+dx, cy-34+dy, 86, 68);
       }
       ctx.restore();
     }
@@ -1069,11 +942,11 @@ export class EneCatgirlRenderer {
 
     if (this.restStage === 'sit') {
       const isBlinking = now < this.blinkUntil || layout.petEnergy > 0.25;
-      const sitImg = isBlinking ? sprites.restSitBlink : sprites.restSit;
+      const sitImg = sprites.poses;
       if (!sitImg.complete || sitImg.naturalWidth <= 0) return;
 
-      const drawH = 250;
-      const drawW = drawH * (sitImg.naturalWidth / sitImg.naturalHeight);
+      const drawH = 211;
+      const drawW = drawH * 641 / 695;
       const breathY = Math.sin(now * 0.0024) * 1.5;
       const swayRot =
         Math.sin(now * 0.0018) * 0.014 +
@@ -1097,8 +970,15 @@ export class EneCatgirlRenderer {
       ctx.translate(anchorX, seatY + breathY + hopOffset);
       ctx.rotate(swayRot);
       ctx.scale(hopScaleX, hopScaleY);
-      const topY = -drawH * 0.535;
-      ctx.drawImage(sitImg, -drawW * 0.5, topY, drawW, drawH);
+      const topY = -drawH * .79;
+      ctx.drawImage(sitImg, 58, 8, 641, 695, -drawW * .5, topY, drawW, drawH);
+      if (isBlinking) {
+        ctx.save();
+        ctx.translate(-drawW * .5 - 58 * drawW / 641, topY - 8 * drawH / 695);
+        ctx.scale(drawW / 641, drawH / 695);
+        this.drawCompanionLids(ctx, [[330,290],[432,274]]);
+        ctx.restore();
+      }
 
       this.drawHeadphoneMusicAura(
         ctx,
@@ -1111,12 +991,11 @@ export class EneCatgirlRenderer {
     }
 
     if (this.restStage === 'prone') {
-      const eyesOpen = layout.petEnergy > 0.12 && now >= this.blinkUntil;
-      const proneImg = eyesOpen ? sprites.restProne : sprites.restProneBlink;
+      const proneImg = sprites.poses;
       if (!proneImg.complete || proneImg.naturalWidth <= 0) return;
 
       const drawW = Math.min(292, layout.kbWidth * 1.08);
-      const drawH = drawW * (proneImg.naturalHeight / proneImg.naturalWidth);
+      const drawH = drawW * 443 / 700;
       const sleepBreath = Math.sin(now * 0.0019);
       const anchorX = layout.kbCenterX + 4;
       const anchorY = layout.kbCenterY + 8;
@@ -1139,7 +1018,7 @@ export class EneCatgirlRenderer {
         hopScaleX * (1 - sleepBreath * 0.01),
         hopScaleY * (1 + sleepBreath * 0.015),
       );
-      ctx.drawImage(proneImg, -drawW * 0.5, -drawH * 0.76, drawW, drawH);
+      ctx.drawImage(proneImg, 740, 125, 700, 443, -drawW * .5, -drawH * .87, drawW, drawH);
       ctx.restore();
     }
   }
@@ -1197,10 +1076,10 @@ export class EneCatgirlRenderer {
           : g.charCenterX;
       const anchorTopY =
         this.restStage === 'sit'
-          ? layout.kbCenterY - 178
+          ? layout.kbCenterY - 226
           : this.restStage === 'prone'
-            ? layout.kbCenterY - 132
-            : Math.max(16, this.deskFrame(layout).y - 32);
+            ? layout.kbCenterY - 191
+            : g.scruff > .08 ? g.pivotY - 224 : Math.max(16, this.deskFrame(layout).y - 32);
       const px = Math.max(10, Math.min(layout.logicalW - pw - 10, anchorX - pw * 0.5));
       const py = Math.max(10, anchorTopY);
 

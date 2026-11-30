@@ -2,7 +2,7 @@
 
 ENE 是一只会陪你打字的桌宠。她用蓝色运动服的袖口轻敲键盘，视线跟随鼠标，空闲时会坐在键盘上，或趴下来休息。设置支持简体中文和 English，初次启动为中文。
 
-![ENE 的桌前造型](src/assets/ene/ene_desk_portrait.png)
+![ENE 的桌前造型](docs/ene-keyboard-mouse.gif)
 
 ## 下载
 

@@ -149,7 +149,6 @@ pub(crate) fn modifier_down(kc: u16, flags: u64) -> Option<bool> {
         0x3c => (0x04, 0x06, 1 << 17),
         0x3b => (0x01, 0x2001, 1 << 18), // left control
         0x3e => (0x2000, 0x2001, 1 << 18),
-        0x39 => return Some(flags & (1 << 16) != 0),
         0x3f => return Some(flags & (1 << 23) != 0),
         _ => return None,
     };
@@ -163,6 +162,14 @@ pub(crate) fn modifier_down(kc: u16, flags: u64) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caps_lock_latch_never_becomes_a_held_modifier() {
+        for flags in [0, 1 << 16, (1 << 16) | (1 << 17)] {
+            assert_eq!(modifier_down(0x39, flags), None);
+        }
+        assert_eq!(macos_keycode_to_vk(0x39), Some(0x14));
+    }
 
     #[test]
     fn release_one_side_while_other_stays_down() {

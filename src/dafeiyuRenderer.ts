@@ -10,6 +10,7 @@ export interface DaFeiYuLayout {
   kbWidth: number;
   kbHeight: number;
   kbTiltRad: number;
+  mouseVisible: boolean;
   mouseBtnX: number;
   mouseBtnY: number;
   cursor: { x: number; y: number } | null;

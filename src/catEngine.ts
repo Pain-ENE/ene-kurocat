@@ -451,7 +451,11 @@ export class KuroCatEngine {
 
   private buildEneExtras(): EneStateExtras {
     const now = performance.now();
+    const pad = this.pad.enabled && !this.tabletActive;
+    const mousePoint = pad ? this.padWorldPoint() : {
+      x: this.mouseBaseX + this.mouseOffsetX, y: this.mouseBaseY + this.mouseOffsetY + this.deskHopY * 1.35 };
     return {
+      mouseSurface: this.mouseVisible && !this.tabletActive ? { ...mousePoint, pad, middle: this.mouseMiddleDown } : undefined,
       isDragging: this.isDragging,
       scruffAmount: this.scruffAmount,
       scruffSwing: this.scruffSwing,
@@ -1697,6 +1701,15 @@ export class KuroCatEngine {
       this.mouseBaseX = isBigFish ? 72 : 54;
       this.mouseBaseY = isBigFish ? 322 : 334;
     }
+    if (this.catBreed === 'ene') {
+      // Place the mouse beside the deck on the same tilted centerline.
+      // Keep these as world dimensions so key hit-testing follows the artwork.
+      this.kbWidth = this.keyboardLayout === '108' ? 320 : this.keyboardLayout === '98' ? 284 : 236;
+      this.kbHeight = Math.round(this.kbHeight * .90);
+      const mouseDistance = this.kbWidth / 2 + 30;
+      this.mouseBaseX = this.kbCenterX - Math.cos(this.kbTiltRad) * mouseDistance;
+      this.mouseBaseY = this.kbCenterY - Math.sin(this.kbTiltRad) * mouseDistance;
+    }
     if (!this.mouseVisible && !this.tabletActive) {
       this.kbCenterX = this.logicalW * 0.5;
       this.catCenterX = isBigFish ? this.logicalW * 0.5 : this.logicalW * 0.5 - 6;
@@ -1931,6 +1944,7 @@ export class KuroCatEngine {
       kbWidth: this.kbWidth,
       kbHeight: this.kbHeight,
       kbTiltRad: this.kbTiltRad,
+      mouseVisible: this.mouseVisible && !this.tabletActive,
       mouseBtnX: this.pad.enabled && !this.tabletActive ? padPoint.x : mx + localBtnX * c - localBtnY * s,
       mouseBtnY: this.pad.enabled && !this.tabletActive ? padPoint.y : my + localBtnX * s + localBtnY * c,
       cursor: cursorPt,
@@ -3064,7 +3078,16 @@ export class KuroCatEngine {
         this.shouldUseTailForKey(spec, rawKeyPt, dafeiyuMouseBusy, prevAnyKeyAt, now);
       const pt = dafeiyuUseTail ? this.getTailTargetPoint(spec) : rawKeyPt;
       if (this.catBreed === 'ene') {
-        this.ene.onKeyDown(vk, pt, dafeiyuLayout, repeat, dafeiyuUseTail);
+        // Use the painted key face, including depression and deck bounce.
+        const locate = () => {
+          const key = resolveKeyByVk(vk, this.keyboardLayout) ?? spec;
+          const center = this.projectKeyboardPoint(key.uStart + key.uWidth / 2,
+            (key.rowY ?? key.row) + (key.rowSpan ?? 1) / 2);
+          const depression = (this.keyAnims.get(key.id)?.pressAmount ?? 0) * 2 - 0.85;
+          return { x: center.x - depression * Math.sin(this.kbTiltRad),
+            y: center.y + depression * Math.cos(this.kbTiltRad) + this.kbBounce * 1.1 + this.deskHopY };
+        };
+        this.ene.onKeyDown(vk, locate(), dafeiyuLayout, repeat, false, locate);
       } else {
         this.dafeiyu.onKeyDown(vk, pt, dafeiyuLayout, repeat, dafeiyuUseTail);
       }
@@ -3385,8 +3408,7 @@ export class KuroCatEngine {
     this.lastMouseClickAt = now;
     this.dafeiyu.resetLeftHandForMouse();
     this.dafeiyu.onMouseAction(now);
-    this.ene.resetLeftHandForMouse();
-    this.ene.onMouseAction(now);
+    this.ene.onMouseAction(button === 'right' ? 'right' : button === 'middle' ? 'middle' : 'left', now);
     this.leftPaw.mode = 'mouse';
     this.leftPaw.impactSquash = 0.72;
     this.leftPaw.lastActiveAt = now;
@@ -3419,8 +3441,7 @@ export class KuroCatEngine {
     this.lastMouseClickAt = now;
     this.dafeiyu.resetLeftHandForMouse();
     this.dafeiyu.onMouseAction(now);
-    this.ene.resetLeftHandForMouse();
-    this.ene.onMouseAction(now);
+    this.ene.onMouseAction('scroll', now, delta);
     this.leftPaw.mode = 'mouse';
     this.leftPaw.lastActiveAt = now;
   }
@@ -7789,11 +7810,11 @@ export class KuroCatEngine {
             : press > 0.14 || isTailSelected
               ? '#111214'
               : key.accent === 'orange'
-                ? '#ffffff'
+                ? this.catBreed === 'ene' ? '#4a2c0b' : '#ffffff'
                 : '#2c2f36';
         targetCtx.textAlign = 'center';
         targetCtx.textBaseline = 'middle';
-        targetCtx.fillText(legend, 0, 0);
+        targetCtx.fillText(legend, 0, 0, this.catBreed === 'ene' ? Math.max(1, w - 1) : undefined);
         targetCtx.restore();
       }
     };

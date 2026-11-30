@@ -51,9 +51,12 @@ enum KeySource {
     Primary = 0, // Windows WH_KEYBOARD_LL or macOS CGEventTap
     Hid = 1,     // macOS IOHIDManager (Karabiner VirtualHIDKeyboard / external BT keyboards)
     AppKit = 2,  // macOS NSEvent global monitor (Accessibility-backed passive fallback, #63)
+    CapsToggle = 3, // Display-only tap when macOS supplied no physical Caps edges.
 }
 
 enum RawHookMsg {
+    #[cfg(target_os = "macos")]
+    CapsLockFlag(bool),
     KeyDown {
         vk: u32,
         scan: u32,
@@ -397,6 +400,43 @@ pub fn set_hooks_paused(paused: bool) {
     }
 }
 
+// Only a flags-only Caps Lock tap waits for corroboration. Physical key
+// edges and all other input are dispatched as soon as they arrive.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct CapsLockObserver {
+    latch: Option<bool>,
+    last_edge: Option<Instant>,
+    pending: std::collections::VecDeque<Instant>,
+}
+
+#[cfg(target_os = "macos")]
+impl CapsLockObserver {
+    const WINDOW: Duration = Duration::from_millis(65);
+
+    fn flag(&mut self, enabled: bool, held: bool, now: Instant) {
+        if self.latch.replace(enabled) == Some(enabled) {
+            return;
+        }
+        if !held && !self.last_edge.is_some_and(|at| now.duration_since(at) < Self::WINDOW) {
+            self.pending.push_back(now + Self::WINDOW);
+        }
+    }
+
+    fn physical_edge(&mut self, now: Instant) {
+        self.last_edge = Some(now);
+        self.pending.pop_front();
+    }
+
+    fn take_tap(&mut self, now: Instant) -> bool {
+        if self.pending.front().is_some_and(|&due| due <= now) {
+            self.pending.pop_front();
+            return true;
+        }
+        false
+    }
+}
+
 /// Deduplicates held key repeats AND cross-source duplicates when macOS CGEventTap
 /// and IOHIDManager both report the same physical or Karabiner-synthesized keystroke.
 struct KeyDeduplicator {
@@ -431,7 +471,9 @@ impl KeyDeduplicator {
         // Guard against micro-tap race: channel A delivered Down+Up, then channel B delivers
         // the same keystroke's Down a few ms later.
         if let Some((prev_at, prev_src)) = self.last_down[idx] {
-            if prev_src != source && now.duration_since(prev_at) < Duration::from_millis(40) {
+            if prev_src != source && prev_src != KeySource::CapsToggle
+                && now.duration_since(prev_at) < Duration::from_millis(40)
+            {
                 return None;
             }
         }
@@ -637,6 +679,10 @@ pub fn start_global_hooks(app: AppHandle) {
         let mut pause_matcher = PauseHotkeyMatcher::new();
         #[cfg(not(windows))]
         let mut last_pause_hotkey_at = Instant::now() - Duration::from_secs(1);
+        #[cfg(target_os = "macos")]
+        let mut caps = CapsLockObserver::default();
+        #[cfg(target_os = "macos")]
+        let mut caps_up_pending = false;
         let mut was_paused = false;
         let mut last_mouse_emit = Instant::now() - Duration::from_secs(1);
         let mut last_mouse_xy: Option<(i32, i32)> = None;
@@ -775,11 +821,30 @@ pub fn start_global_hooks(app: AppHandle) {
             #[cfg(not(target_os = "macos"))]
             let wait_dur = Duration::from_millis(450);
 
-            let msg = match rx.recv_timeout(wait_dur) {
-                Ok(m) => Some(m),
-                Err(mpsc::RecvTimeoutError::Timeout) => None,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            #[cfg(target_os = "macos")]
+            let wait_dur = caps.pending.front().map_or(wait_dur, |due| wait_dur.min(due.saturating_duration_since(Instant::now())));
+            let receive = || match rx.recv_timeout(wait_dur) {
+                Ok(m) => Ok(Some(m)),
+                Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
+                Err(mpsc::RecvTimeoutError::Disconnected) => Err(()),
             };
+
+            #[cfg(target_os = "macos")]
+            let msg = if caps_up_pending {
+                caps_up_pending = false;
+                Some(RawHookMsg::KeyUp { vk: 0x14, scan: 0x39, source: KeySource::CapsToggle })
+            } else if caps.take_tap(Instant::now()) {
+                caps_up_pending = true;
+                Some(RawHookMsg::KeyDown { vk: 0x14, scan: 0x39, source: KeySource::CapsToggle })
+            } else {
+                let Ok(msg) = receive() else { break };
+                if matches!(msg, Some(RawHookMsg::KeyDown { vk: 0x14, .. } | RawHookMsg::KeyUp { vk: 0x14, .. })) {
+                    caps.physical_edge(Instant::now());
+                }
+                msg
+            };
+            #[cfg(not(target_os = "macos"))]
+            let Ok(msg) = receive() else { break };
 
             #[cfg(not(windows))]
             if let Some(ref m) = msg {
@@ -824,6 +889,10 @@ pub fn start_global_hooks(app: AppHandle) {
 
             if let Some(msg) = msg {
                 match msg {
+                    #[cfg(target_os = "macos")]
+                    RawHookMsg::CapsLockFlag(enabled) => {
+                        caps.flag(enabled, dedup.logical_pressed[0x14], Instant::now());
+                    }
                     RawHookMsg::KeyDown { vk, scan, source } => {
                         record_focus_trigger_input();
                         if is_alt_vk(vk) {
@@ -1805,6 +1874,26 @@ pub mod macos_hook {
     static HID_RECONNECT_REQUESTED: AtomicBool = AtomicBool::new(false);
     static LAST_TICK_WALL_MS: AtomicU64 = AtomicU64::new(0);
 
+    fn send_modifier_change(
+        tx: &std::sync::mpsc::Sender<RawHookMsg>, kc: u16, flags: u64, source: KeySource,
+    ) {
+        let Some(vk) = macos_keycode_to_vk(kc) else { return };
+        if kc == 0x39 {
+            let _ = tx.send(RawHookMsg::CapsLockFlag(flags & (1 << 16) != 0));
+            return;
+        }
+        let Some(down) = modifier_down(kc, flags) else { return };
+        let scan = kc as u32;
+        let msg = if down {
+            let counter = if source == KeySource::AppKit { &APPKIT_KEY_EVENTS } else { &TAP_KEY_EVENTS };
+            counter.fetch_add(1, Ordering::Relaxed);
+            RawHookMsg::KeyDown { vk, scan, source }
+        } else {
+            RawHookMsg::KeyUp { vk, scan, source }
+        };
+        let _ = tx.send(msg);
+    }
+
     /// Channel 3 (#63): Passive AppKit `NSEvent` global keyboard monitor backed purely by
     /// Accessibility (`AXIsProcessTrusted`), rescuing keyboard capture on macOS 15/26 when
     /// `ListenEvent` TCC lags behind or external Bluetooth keyboards bypass `IOHIDManager`.
@@ -1848,23 +1937,7 @@ pub mod macos_hook {
                     }
                     NSEventType::FlagsChanged => {
                         let flags = ev_ref.modifierFlags().0 as u64;
-                        let Some(is_down) = modifier_down(kc, flags) else {
-                            return;
-                        };
-                        if is_down {
-                            APPKIT_KEY_EVENTS.fetch_add(1, Ordering::Relaxed);
-                            let _ = tx.send(RawHookMsg::KeyDown {
-                                vk,
-                                scan: kc as u32,
-                                source: KeySource::AppKit,
-                            });
-                        } else {
-                            let _ = tx.send(RawHookMsg::KeyUp {
-                                vk,
-                                scan: kc as u32,
-                                source: KeySource::AppKit,
-                            });
-                        }
+                        send_modifier_change(tx, kc, flags, KeySource::AppKit);
                     }
                     _ => {}
                 }
@@ -2293,25 +2366,7 @@ pub mod macos_hook {
                         let kc =
                             CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) as u16;
                         let flags = CGEventGetFlags(event);
-                        let Some(is_down) = modifier_down(kc, flags) else {
-                            return event;
-                        };
-                        if let Some(vk) = macos_keycode_to_vk(kc) {
-                            if is_down {
-                                TAP_KEY_EVENTS.fetch_add(1, Ordering::Relaxed);
-                                let _ = tx.send(RawHookMsg::KeyDown {
-                                    vk,
-                                    scan: kc as u32,
-                                    source: KeySource::Primary,
-                                });
-                            } else {
-                                let _ = tx.send(RawHookMsg::KeyUp {
-                                    vk,
-                                    scan: kc as u32,
-                                    source: KeySource::Primary,
-                                });
-                            }
-                        }
+                        send_modifier_change(tx, kc, flags, KeySource::Primary);
                     }
                     K_CG_EVENT_MOUSE_MOVED
                     | K_CG_EVENT_LEFT_MOUSE_DRAGGED
@@ -3831,6 +3886,55 @@ pub mod linux_hook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn caps_lock_hid_hold_survives_latch_changes_and_releases_normally() {
+        let mut keys = KeyDeduplicator::new();
+        let vk = hid_usage_to_vk(0x39).unwrap();
+        assert_eq!(vk, 0x14);
+        let mut caps = CapsLockObserver::default();
+        let start = Instant::now();
+        let late = start + Duration::from_secs(2);
+        caps.physical_edge(start);
+        assert_eq!(keys.on_key_down(vk, KeySource::Hid, start), Some(false));
+        caps.flag(true, keys.logical_pressed[vk as usize], late);
+        assert!(!caps.take_tap(late + CapsLockObserver::WINDOW));
+        assert!(keys.logical_pressed[vk as usize]);
+        caps.physical_edge(late);
+        assert!(keys.on_key_up(vk, KeySource::Hid));
+        caps.flag(false, false, late);
+        assert!(!caps.take_tap(late + CapsLockObserver::WINDOW));
+    }
+
+    #[test]
+    fn caps_lock_late_physical_press_still_holds_after_fallback_tap() {
+        let mut keys = KeyDeduplicator::new();
+        let at = Instant::now();
+        assert_eq!(keys.on_key_down(0x14, KeySource::CapsToggle, at), Some(false));
+        assert!(keys.on_key_up(0x14, KeySource::CapsToggle));
+        assert_eq!(keys.on_key_down(0x14, KeySource::Hid, at + Duration::from_millis(5)), Some(false));
+        assert!(keys.logical_pressed[0x14]);
+        assert!(keys.on_key_up(0x14, KeySource::Hid));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn caps_lock_flags_only_toggle_once_in_each_direction() {
+        let mut caps = CapsLockObserver::default();
+        let now = Instant::now();
+        for (step, flag) in [true, false, true].into_iter().enumerate() {
+            let at = now + Duration::from_secs(step as u64);
+            caps.flag(flag, false, at);
+            caps.flag(flag, false, at);
+            assert!(!caps.take_tap(at));
+            assert!(caps.take_tap(at + CapsLockObserver::WINDOW));
+            assert!(!caps.take_tap(at + CapsLockObserver::WINDOW));
+        }
+        caps.flag(false, false, now + Duration::from_secs(4));
+        caps.physical_edge(now + Duration::from_secs(4) + Duration::from_millis(8));
+        assert!(!caps.take_tap(now + Duration::from_secs(5)));
+    }
 
     #[test]
     fn linux_evdev_maps_letters_digits_modifiers_and_numpad() {
