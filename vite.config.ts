@@ -15,6 +15,7 @@ export default defineConfig({
         menu: path.resolve(__dirname, 'menu.html'),
         obs: path.resolve(__dirname, 'obs.html'),
         hud: path.resolve(__dirname, 'hud.html'),
+        mischief: path.resolve(__dirname, 'mischief.html'),
       },
     },
   },

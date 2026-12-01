@@ -1,4 +1,6 @@
 import './style.css';
+import { getPack, play, poses, type MischiefPose } from './mischief';
+import { mischiefPrompt } from './mischiefPrompt';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -8,6 +10,7 @@ import type { TreatFlavor } from './treatTypes';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import {
   applyDomTranslations,
+  getActiveLocale,
   isMacPlatform,
   localizeBreedName,
   normalizeLanguageSetting,
@@ -37,6 +40,7 @@ interface AppSettings {
   autostart: boolean;
   autostartAdmin?: boolean;
   catBreed: string;
+  mischiefMode?: boolean;
   laoWuHandover?: boolean;
   mcpEnabled: boolean;
   mcpPort: number;
@@ -199,7 +203,7 @@ let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
-let currentAppVersion = '5.1.5';
+let currentAppVersion = '5.1.8';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let activeTab: MenuTabId = 'appearance';
@@ -588,6 +592,15 @@ function setToggleSwitch(id: string, on: boolean): void {
   el.setAttribute('aria-checked', on ? 'true' : 'false');
 }
 
+let mischiefPackSkin = '';
+async function hintForSkin(id: string) {
+  if (id === 'ene') return;
+  try {
+    const { actions } = await getPack(id);
+    if (settings.catBreed === id && !actions.length) setMischiefStatus('missing');
+  } catch { /* Static menu previews have no native pack directory. */ }
+}
+
 function syncUI(): void {
   setActiveLocale(settings.language, resolvedBackendLocale);
   applyDomTranslations();
@@ -606,6 +619,15 @@ function syncUI(): void {
     }
   });
 
+  setToggleSwitch('sw-mischief', !!settings.mischiefMode);
+  document.querySelectorAll<HTMLButtonElement>('[data-mischief-pose]').forEach(btn => {
+    btn.disabled = !settings.mischiefMode;
+  });
+  if (mischiefPackSkin !== settings.catBreed) {
+    mischiefPackSkin = settings.catBreed;
+    document.getElementById('mischief-status')!.textContent = '';
+    void hintForSkin(settings.catBreed);
+  }
   setToggleSwitch('sw-privacy', settings.privacyPasswordGuard !== false);
   setToggleSwitch('sw-bubbles', settings.showKeyBubbles);
   setToggleSwitch('sw-key-hud', settings.keyHudEnabled !== false);
@@ -908,8 +930,8 @@ async function applyAutostartMode(nextAutostart: boolean, nextAdmin: boolean): P
 
 async function copyText(text: string): Promise<void> {
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
+    try { await navigator.clipboard.writeText(text); return; }
+    catch { /* A WebView may require the selection-based clipboard fallback. */ }
   }
   const ta = document.createElement('textarea');
   ta.value = text;
@@ -917,8 +939,25 @@ async function copyText(text: string): Promise<void> {
   ta.style.opacity = '0';
   document.body.appendChild(ta);
   ta.select();
-  document.execCommand('copy');
-  document.body.removeChild(ta);
+  const copied = document.execCommand('copy');
+  ta.remove();
+  if (!copied) throw new Error('Copy failed');
+}
+
+function setMischiefStatus(status: string) {
+  const el = document.getElementById('mischief-status');
+  if (el) el.textContent = t('menu.mischief_' + status);
+}
+
+async function copyMischiefPrompt() {
+  try {
+    const id = settings.catBreed;
+    const cat = catList.find(c => c.id === id);
+    const name = cat ? localizeBreedName(cat.id, cat.name, cat.builtin) : id;
+    const { folder } = await getPack(id);
+    await copyText(mischiefPrompt(id, name, folder, !getActiveLocale().startsWith('zh')));
+    setMischiefStatus('copied');
+  } catch { setMischiefStatus('error'); }
 }
 
 async function copyMcpConfig(): Promise<void> {
@@ -1209,6 +1248,18 @@ async function bootstrap(): Promise<void> {
       }
 
       switch (target.dataset.action) {
+        case 'mischief-toggle':
+          void applySettingsPatch({ mischiefMode: !settings.mischiefMode });
+          break;
+        case 'mischief-copy':
+          void copyMischiefPrompt();
+          break;
+        case 'mischief-preview': {
+          const pose = target.dataset.mischiefPose as MischiefPose;
+          if (!poses.includes(pose) || !settings.mischiefMode) break;
+          void play(settings.catBreed, pose).then(result => setMischiefStatus(result)).catch(() => setMischiefStatus('error'));
+          break;
+        }
         case 'toggle-privacy':
           void applySettingsPatch({ privacyPasswordGuard: !(settings.privacyPasswordGuard !== false) });
           break;

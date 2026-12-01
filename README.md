@@ -12,6 +12,14 @@ ENE 是一只会陪你打字的桌宠。她用蓝色运动服的袖口轻敲键�
 
 键盘反馈包含左右手敲击、按键气泡和长按修饰键提示。Windows 显示 Win、Alt、Ctrl，macOS 显示映射后的 Command、Option 和 Control。Windows 自动听歌动画读取系统媒体会话，需要播放器向 Windows 报告播放状态。macOS 也支持汽水音乐音频子进程的输出检测。
 
+## 捣蛋猫模式
+
+右键 ENE，在「互动」中开启「捣蛋猫模式」。点击动作可以立即试看贴屏、扒边、探头或伸懒腰，按 Esc 可提前收起。此模式默认关闭。其他皮肤可以从同一页复制专属 AI 绘图提示词，安装对应的动作素材。
+
+![ENE 捣蛋猫模式横版海报](docs/posters/ene-mischief-glass-4x3.png)
+
+[竖版探头海报](docs/posters/ene-mischief-peek-3x4.png) · [键盘午睡海报](docs/posters/ene-keyboard-nap-4x3.png) · [拎起 ENE 海报](docs/posters/ene-cursor-lift-3x4.png)
+
 ## 本地开发
 
 安装 Node.js 22、Rust stable 和对应平台的 [Tauri 2 构建依赖](https://v2.tauri.app/start/prerequisites/)，在仓库根目录执行：

@@ -2,6 +2,7 @@ import { portraitHeight, fingertips, drawDeskArm, type HandPose, type Point } fr
 import { getActiveLocale } from './i18n';
 import deskPortrait from './assets/ene/ene_companion_atlas.png';
 import posesUrl from './assets/ene/ene_companion_poses.png';
+import peekUrl from './assets/ene/mischief/peek.png';
 import type { DaFeiYuLayout } from './dafeiyuRenderer';
 
 export type EneRestStage = 'none' | 'sit' | 'prone';
@@ -92,8 +93,7 @@ const englishLines: Record<string, string> = {
 export class EneCatgirlRenderer {
   private sprites: {
     deskIdle: HTMLImageElement;
-
-
+    peek: HTMLImageElement;
     poses: HTMLImageElement;
   } | null = null;
 
@@ -170,8 +170,7 @@ export class EneCatgirlRenderer {
       };
       this.sprites = {
         deskIdle: mk(deskPortrait),
-
-
+        peek: mk(peekUrl),
         poses: mk(posesUrl),
       };
     }
@@ -778,7 +777,7 @@ export class EneCatgirlRenderer {
   ): void {
     const img = this.ensureSprites().poses;
     if (!img.complete || !img.naturalWidth) return;
-    const dispW = 220, dispH = 274, topOriginY = -125;
+    const dispH = 270, dispW = dispH * 548 / 717, topOriginY = -125;
     ctx.save();
     ctx.translate(g.charCenterX, g.pivotY - 58);
     ctx.rotate(this.bodyTilt * .7 + extras.scruffSwing * .10);
@@ -816,16 +815,16 @@ export class EneCatgirlRenderer {
     const peekP = Math.max(0, Math.min(1, peekAmount));
 
     if (peekP > 0.45 && (extras.peekEdge === 'left' || extras.peekEdge === 'right')) {
-      const peekImg = sprites.poses;
+      const peekImg = sprites.peek;
       if (peekImg.complete && peekImg.naturalWidth > 0) {
         ctx.save();
-        const bob = Math.sin(now * 0.003) * 2.5;
-        const size = 236;
-        const x = extras.peekEdge === 'left' ? -12 : layout.logicalW - size + 12;
-        const y = layout.kbCenterY - 210 + bob;
-        ctx.translate(x + size / 2, y + size / 2);
-        ctx.rotate(extras.peekEdge === 'left' ? .14 : -.14);
-        ctx.drawImage(peekImg, 58, 8, 641, 695, -size * .46, -size / 2, size * .92, size);
+        const height = 222;
+        const width = height * peekImg.naturalWidth / peekImg.naturalHeight;
+        const left = extras.peekEdge === 'left';
+        const reveal = Math.min(1, (peekP - .45) / .45);
+        ctx.translate(left ? 0 : layout.logicalW, layout.kbCenterY - 210 + Math.sin(now * .003) * 1.8);
+        if (!left) ctx.scale(-1, 1);
+        ctx.drawImage(peekImg, -width * (1 - reveal), 0, width, height);
         ctx.restore();
         return;
       }
@@ -886,49 +885,25 @@ export class EneCatgirlRenderer {
     ctx.restore();
   }
 
-  private drawCompanionLids(ctx: CanvasRenderingContext2D, eyes: number[][]) {
-    for (const [x, y] of eyes) {
-      ctx.fillStyle = '#ffe3d9';
-      ctx.beginPath();
-      ctx.ellipse(x, y, 33, 25, -.12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(x - 28, y);
-      ctx.quadraticCurveTo(x, y + 20, x + 28, y - 4);
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = '#343459';
-      ctx.stroke();
-    }
-  }
-
   private drawDeskEyes(ctx: CanvasRenderingContext2D, img: HTMLImageElement, closed: boolean) {
-    if (!closed && Math.abs(this.gazeX) + Math.abs(this.gazeY) < .025) return;
-    for (const [cx, cy] of [[486,341], [614,335]]) {
+    // Both blink cels are painted on the same character sheet, above the rigged sleeves.
+    if (closed) {
+      ctx.drawImage(img, 1475, 1, 296, 115, 409, 281, 296, 115);
+      return;
+    }
+    if (Math.abs(this.gazeX) + Math.abs(this.gazeY) < .025) return;
+    for (const [cx, cy] of [[495,349], [619,348]]) {
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(cx, cy, 34, 26, -.08, 0, Math.PI * 2);
       ctx.clip();
-      if (closed) {
-        ctx.fillStyle = '#ffe3d9';
-        ctx.fillRect(cx-40, cy-33, 80, 66);
-        ctx.beginPath();
-        ctx.moveTo(cx-34, cy);
-        ctx.quadraticCurveTo(cx, cy+18, cx+34, cy-4);
-        ctx.strokeStyle = '#343459';
-        ctx.lineWidth = 4;
-        ctx.stroke();
-      } else {
-        const dx = this.gazeX * 5, dy = this.gazeY * 2.5;
-        ctx.drawImage(img, cx-43, cy-34, 86, 68, cx-43+dx, cy-34+dy, 86, 68);
-      }
+      const dx = this.gazeX * 8, dy = this.gazeY * 4;
+      ctx.drawImage(img, cx-43, cy-34, 86, 68, cx-43+dx, cy-34+dy, 86, 68);
       ctx.restore();
     }
   }
 
-  /**
-   * Renders ENE's authentic `ENE-macOS` Keyboard Rest Modes (`sit`: `ene-seated.png` perched on keyboard top bezel;
-   * `prone`: `ene-prone-closed-smile.png` / `ene-prone.png` lying across the keyboard).
-   */
+  /** Render the seated and sleeping sprites on the desktop keyboard. */
   private renderKeyboardRestPose(
     ctx: CanvasRenderingContext2D,
     now: number,
@@ -972,11 +947,11 @@ export class EneCatgirlRenderer {
       ctx.scale(hopScaleX, hopScaleY);
       const topY = -drawH * .79;
       ctx.drawImage(sitImg, 58, 8, 641, 695, -drawW * .5, topY, drawW, drawH);
-      if (isBlinking) {
+      if (isBlinking && sprites.deskIdle.complete && sprites.deskIdle.naturalWidth) {
         ctx.save();
         ctx.translate(-drawW * .5 - 58 * drawW / 641, topY - 8 * drawH / 695);
         ctx.scale(drawW / 641, drawH / 695);
-        this.drawCompanionLids(ctx, [[330,290],[432,274]]);
+        ctx.drawImage(sprites.deskIdle, 1800, 1, 178, 97, 291, 175, 178, 97);
         ctx.restore();
       }
 

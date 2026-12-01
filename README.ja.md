@@ -212,9 +212,9 @@ brew install --cask qianyiai/tap/kurocat
 | `patch_cat` | 既存または内蔵スキンを部分微調整 |
 | `switch_cat` | ID 指定で即座にスキン切替 |
 | `delete_cat` | カスタム猫を削除（または内蔵スキンをリセット） |
-| `get_settings` / `update_settings` | ズーム・不透明度・配列・バブル・ゴロゴロ音・透過ロック等を変更 |
+| `get_settings` / `update_settings` | 大きさ、音楽、キーのヒント、魚の名札、いたずらモードを設定 |
 | `set_agent_status` | AI エージェント状態（思考／実装／実行／待機／エラー／完了）を同期 |
-| `trigger_action` | なでなで・喜び・怒り・居眠りアクションを再生 |
+| `trigger_action` | 表情を再生。いたずらモードでは `mischief_press`・`mischief_cling`・`mischief_peek`・`mischief_stretch` を指定可能 |
 
 </details>
 

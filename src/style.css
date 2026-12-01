@@ -3002,3 +3002,11 @@ select:focus-visible,
     border: 1px solid rgba(255, 255, 255, 0.22);
   }
 }
+
+body.mischief-away :is(#pet-canvas, #pet-canvas-3d) { opacity: 0 !important; }
+.mischief-hint, #mischief-status { margin: 4px 0 7px; font-size: 11px; line-height: 1.45; }
+.mischief-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.mischief-actions .seg-btn { min-height: 26px; background: rgba(128,128,128,.12); }
+.mischief-actions button:disabled { opacity: .46; cursor: default; }
+.mischief-copy { width: 100%; margin-top: 7px; }
+#mischief-status:not(:empty) { display: block; }

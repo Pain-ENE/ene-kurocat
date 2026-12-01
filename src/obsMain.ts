@@ -1,3 +1,4 @@
+import { buildNameTagConfigForCat, type CatNameTagMap } from './catNameTag';
 import type { PadPoint } from './trackpad';
 import {
   DEFAULT_TAIL_KEY_IDS,
@@ -44,6 +45,8 @@ interface ObsAppSettings {
   tailKeyIds?: string[];
   renderMode?: ObsRenderMode;
   collarColor?: CollarColorId;
+  catNameTags?: CatNameTagMap;
+  language?: string;
   headphoneMode?: ObsHeadphoneMode;
   tabletMode?: 'auto' | 'mouse' | 'tablet';
   gamepadMode?: 'auto' | 'off' | 'on';
@@ -358,6 +361,10 @@ function syncObs3D(
     engine3d.setRenderStyle('3d');
     if (activeCat && !engine3d.isHandoverActive()) engine3d.setCatSkin(activeCat);
     engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
+    engine3d.setNameTag(buildNameTagConfigForCat({
+      catId: activeCat?.id, customCatName: activeCat?.name, builtin: activeCat?.builtin,
+      collarColor: collar, catNameTags: currentSettings.catNameTags, locale: currentSettings.language,
+    }));
     engine3d.setHeadphones(computeObsHeadphonesOn(activeCat));
     engine3d.setTabletActive(computeObsTabletOn(activeCat));
     engine3d.setGamepadActive(computeObsGamepadOn(activeCat));
@@ -436,6 +443,10 @@ function applyState(): void {
   const allowObsHandover = currentSettings.laoWuHandover !== false && !privacyActive;
 
   engine.setCatAppearance(nextObsId, activeCat);
+  engine.setNameTag(buildNameTagConfigForCat({
+    catId: activeCat?.id, customCatName: activeCat?.name, builtin: activeCat?.builtin,
+    collarColor: collar, catNameTags: currentSettings.catNameTags, locale: currentSettings.language,
+  }));
   if (!allowObsHandover || mode !== '3d' || nextObsId === 'dafeiyu' || nextObsId === 'ene' || webglBlocked) {
     engine3d?.cancelHandover();
   } else if (

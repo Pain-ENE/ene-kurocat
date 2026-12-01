@@ -2,17 +2,144 @@ use crate::cats::{
     all_cats, cat_exists, cat_schema_guide, cats_path, delete_custom_cat, patch_custom_cat,
     sanitize_cat_id, upsert_custom_cat, CatSkinConfig,
 };
-use crate::config::{load_settings, save_settings, set_windows_autostart};
+use crate::config::{load_settings, save_settings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const SERVER_NAME: &str = "kurocat";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_HTTP_HEADER_COUNT: usize = 64;
+const MAX_HTTP_LINE_BYTES: usize = 8 * 1024;
+const MAX_CONCURRENT_MCP_CONNS: usize = 64;
+
+static ACTIVE_MCP_CONNS: AtomicUsize = AtomicUsize::new(0);
+
+struct McpConnGuard;
+
+impl Drop for McpConnGuard {
+    fn drop(&mut self) {
+        ACTIVE_MCP_CONNS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Reads a single `\n`-terminated HTTP line capped at `max_bytes` to prevent unbounded
+/// header-line memory exhaustion from malformed or malicious local requests.
+pub(crate) fn read_line_bounded<R: BufRead>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> Result<Option<String>, &'static str> {
+    let mut raw = Vec::new();
+    let mut limited = reader.take((max_bytes as u64).saturating_add(1));
+    let n = limited.read_until(b'\n', &mut raw).map_err(|_| "io")?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if raw.len() > max_bytes {
+        return Err("line_too_long");
+    }
+    Ok(Some(String::from_utf8_lossy(&raw).into_owned()))
+}
+
+/// Strictly parses a loopback `Host` / URL authority (`127.0.0.1`, `localhost`, or `[::1]`)
+/// with an optional numeric port (`1..=65535`). Rejects userinfo (`@`), whitespace, paths,
+/// control characters, look-alike hosts, and non-numeric port suffixes.
+pub(crate) fn parse_loopback_authority(authority: &str) -> Option<(&str, Option<u16>)> {
+    let s = authority.trim();
+    if s.is_empty()
+        || s.bytes().any(|b| {
+            b.is_ascii_control()
+                || b.is_ascii_whitespace()
+                || matches!(b, b'@' | b'/' | b'\\' | b'?' | b'#')
+        })
+    {
+        return None;
+    }
+
+    let (host, port_str_opt) = if let Some(rest) = s.strip_prefix('[') {
+        let (h, after) = rest.split_once(']')?;
+        if after.is_empty() {
+            (h, None)
+        } else if let Some(p) = after.strip_prefix(':') {
+            (h, Some(p))
+        } else {
+            return None;
+        }
+    } else if let Some((h, p)) = s.split_once(':') {
+        // Reject multiple colons on non-bracketed hosts.
+        if p.contains(':') {
+            return None;
+        }
+        (h, Some(p))
+    } else {
+        (s, None)
+    };
+
+    let canonical_host = match host.to_ascii_lowercase().as_str() {
+        "127.0.0.1" => "127.0.0.1",
+        "localhost" => "localhost",
+        "::1" => "::1",
+        _ => return None,
+    };
+
+    let port = match port_str_opt {
+        None => None,
+        Some(p) => {
+            if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let parsed = p.parse::<u16>().ok()?;
+            if parsed == 0 {
+                return None;
+            }
+            Some(parsed)
+        }
+    };
+
+    Some((canonical_host, port))
+}
+
+/// Validates an incoming loopback MCP/Hook HTTP request:
+/// - `Host` MUST be present and strictly match a loopback authority on `bound_port` (blocks DNS rebinding).
+/// - `Origin` MUST be absent (non-browser MCP/Hook clients do not send browser `Origin`; blocks all browser CSRF/cross-origin & cross-port localhost web calls).
+/// - `Sec-Fetch-Site`, if present, MUST be `"none"` (direct user address-bar visit to `/health`; rejects `cross-site`, `same-site`, and webpage `same-origin` subresource calls).
+pub(crate) fn validate_mcp_request_headers(
+    bound_port: u16,
+    host: Option<&str>,
+    origin: Option<&str>,
+    sec_fetch_site: Option<&str>,
+) -> bool {
+    let Some(h) = host else {
+        return false;
+    };
+    let Some((_, Some(host_port))) = parse_loopback_authority(h) else {
+        return false;
+    };
+    if host_port != bound_port {
+        return false;
+    }
+    if origin.is_some() {
+        return false;
+    }
+    if let Some(sfs) = sec_fetch_site {
+        if !sfs.trim().eq_ignore_ascii_case("none") {
+            return false;
+        }
+    }
+    true
+}
+
+pub(crate) fn is_json_content_type(content_type: Option<&str>) -> bool {
+    let Some(raw) = content_type else {
+        return false;
+    };
+    let media_type = raw.split(';').next().unwrap_or("").trim();
+    media_type.eq_ignore_ascii_case("application/json")
+}
 
 /// Real-time AI Coding Companion / pet interaction payload broadcast to both the desktop
 /// pet window (`kuro-agent-event`) and the OBS Browser Source SSE stream (`agentEvent`).
@@ -89,6 +216,17 @@ fn normalize_status(raw: &str) -> Option<&'static str> {
     }
 }
 
+pub fn mischief_visit(ev: &AgentCompanionEvent) -> Option<&'static str> {
+    if ev.kind != "action" { return None; }
+    match ev.action.as_deref()? {
+        "mischief_press" => Some("press"),
+        "mischief_cling" => Some("cling"),
+        "mischief_peek" => Some("peek"),
+        "mischief_stretch" => Some("stretch"),
+        _ => None,
+    }
+}
+
 fn normalize_action(raw: &str) -> Option<&'static str> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "happy" | "celebrate" | "cheer" | "smile" => Some("happy"),
@@ -101,6 +239,10 @@ fn normalize_action(raw: &str) -> Option<&'static str> {
         "sleep" | "nap" | "zzz" => Some("sleep"),
         "wake" | "wakeup" => Some("wake"),
         "tail_pat" | "tail" | "slap" => Some("tail_pat"),
+        "mischief_press" => Some("mischief_press"),
+        "mischief_cling" => Some("mischief_cling"),
+        "mischief_peek" => Some("mischief_peek"),
+        "mischief_stretch" => Some("mischief_stretch"),
         _ => None,
     }
 }
@@ -1539,9 +1681,30 @@ fn post_loopback_json(port: u16, path: &str, payload: &Value) -> bool {
         return false;
     }
     let _ = stream.flush();
-    let mut drain = [0u8; 256];
-    let _ = stream.read(&mut drain);
-    true
+    let mut reader = BufReader::new(stream);
+    matches!(read_line_bounded(&mut reader, MAX_HTTP_LINE_BYTES), Ok(Some(line)) if line.split_whitespace().nth(1) == Some("200"))
+}
+
+pub(crate) fn hook_cli_stdout_reply(source_hint: Option<&str>, payload: &Value) -> &'static str {
+    let is_antigravity = source_hint
+        .map(|s| s.eq_ignore_ascii_case("antigravity"))
+        .unwrap_or(false);
+    let agy_event = payload.get("hookEventName").and_then(|v| v.as_str());
+    if agy_event == Some("PreToolUse")
+        && (is_antigravity || (source_hint.is_none() && payload.get("toolCall").is_some()))
+    {
+        return r#"{"decision":"ask","reason":"KuroCat: legacy PreToolUse hook detected. Please remove PreToolUse from hooks.json (KuroCat will not auto-allow tools)."}"#;
+    }
+
+    let is_cursor = source_hint
+        .map(|s| s.eq_ignore_ascii_case("cursor"))
+        .unwrap_or(false);
+    let snake_event = payload.get("hook_event_name").and_then(|v| v.as_str());
+    if is_cursor && snake_event == Some("beforeSubmitPrompt") {
+        return r#"{"continue":true}"#;
+    }
+
+    "{}"
 }
 
 /// CLI entrypoint for `KuroCat --hook` used by Antigravity, Claude Code, WorkBuddy, and Codex hooks.
@@ -1612,8 +1775,9 @@ pub fn run_hook_cli(args: &[String]) {
         }
     }
 
+    let reply = hook_cli_stdout_reply(source_hint.as_deref(), &raw_payload);
     let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{{}}");
+    let _ = writeln!(out, "{reply}");
     let _ = out.flush();
 }
 
@@ -1723,7 +1887,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "list_cats",
-            "description": "List all available KuroCat skins (built-in cats, 'dafeiyu', and custom cats) and show which skin is currently active on screen.",
+            "description": "List all available KuroCat skins (built-in cats, ENE, 'dafeiyu', and custom cats) and show the active skin's mischief artwork folder and supported visits.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -1787,7 +1951,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "switch_cat",
-            "description": "Switch the active skin displayed on the user's desktop by ID (e.g. 'black', 'ragdoll', 'orange-tabby', 'calico', 'tuxedo', 'siamese', 'dafeiyu', or any custom ID).",
+            "description": "Switch the active skin displayed on the user's desktop by ID (e.g. 'black', 'ragdoll', 'orange-tabby', 'calico', 'tuxedo', 'siamese', 'dafeiyu', 'ene', or any custom ID).",
             "inputSchema": {
                 "type": "object",
                 "required": ["id"],
@@ -1822,10 +1986,12 @@ fn tool_definitions() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "catBreed": { "type": "string", "description": "Active skin ID to switch to (e.g. 'black', 'ragdoll', 'dafeiyu', or custom ID)." },
+                    "catBreed": { "type": "string", "description": "Active skin ID to switch to (e.g. 'black', 'ragdoll', 'ene', 'dafeiyu', or custom ID)." },
                     "laoWuHandover": { "type": "boolean", "default": true, "description": "Play the Lao Wu handover animation when switching between built-in 3D cats (default: true)." },
                     "renderMode": { "type": "string", "enum": ["2d", "3d"], "description": "Visual engine mode: '2d' or '3d'." },
-                    "collarColor": { "type": "string", "enum": ["none", "red", "blue", "pink", "green"], "description": "Optional 3D collar & gold bell color." },
+                    "collarColor": { "type": "string", "enum": ["none", "red", "blue", "pink", "green"], "description": "Optional collar color (works with both classic bell and fish name tag)." },
+                    "nameTagText": { "type": "string", "maxLength": 8, "description": "For cat skins with collars: custom name engraved on the active cat's little fish collar tag (bound per cat; empty string hides the fish tag for this cat)." },
+                    "nameTagMaterial": { "type": "string", "enum": ["silver", "gold", "rose", "cobalt", "obsidian", "cream", "crimson"], "description": "Craft finish for the active cat's little fish collar name tag (default: silver)." },
                     "headphoneMode": { "type": "string", "enum": ["auto", "on", "off"], "description": "Gaming headset mode." },
                     "scale": { "type": "number", "minimum": 0.2, "maximum": 1.5 },
                     "opacity": { "type": "number", "minimum": 0.2, "maximum": 1.0, "description": "Desktop pet overall opacity from 0.2 (20%) to 1.0 (100%, default)." },
@@ -1838,6 +2004,12 @@ fn tool_definitions() -> Value {
                         "type": "array",
                         "items": { "type": "string" }
                     },
+                    "mischiefMode": { "type": "boolean", "description": "Enable occasional mischievous visits for skins with matching artwork. Required before triggering mischief actions." },
+                    "keyHudEnabled": { "type": "boolean", "description": "Show currently held keyboard modifiers in the desktop HUD." },
+                    "shortcutHintsEnabled": { "type": "boolean", "description": "Show shortcut suggestions when holding a modifier." },
+                    "musicMode": { "type": "string", "enum": ["auto", "on", "off"], "description": "Automatic music detection or manual music animation." },
+                    "tabletMode": { "type": "string", "enum": ["auto", "mouse", "tablet"] },
+                    "gamepadMode": { "type": "string", "enum": ["auto", "on", "off"] },
                     "showKeyBubbles": { "type": "boolean" },
                     "soundEnabled": { "type": "boolean" },
                     "idlePurrEnabled": { "type": "boolean", "description": "Play soft purring during idle keyboard kneading (default: false)." },
@@ -1849,17 +2021,12 @@ fn tool_definitions() -> Value {
                     "alwaysOnTop": { "type": "boolean" },
                     "yieldOnFullscreen": { "type": "boolean", "description": "Automatically yield behind fullscreen videos and games while keeping always-on-top over normal and maximized windows (default: false)." },
                     "clickThroughLocked": { "type": "boolean" },
-                    "privacyPasswordGuard": { "type": "boolean" },
                     "eyeGazeMode": { "type": "string", "enum": ["screen", "window"], "description": "Eye tracking reference: 'screen' (screen-center basis to avoid corner eye-rolling, default) or 'window' (classic pet-window-relative tracking)." },
                     "fpsCap": { "type": "integer", "enum": [0, 30, 60], "description": "Frame rate cap: 0 (auto 60), 30 (eco), or 60." },
-                    "language": { "type": "string", "enum": ["auto", "zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR", "es-ES", "pt-BR", "ru-RU", "de-DE"] },
-                    "obsEnabled": { "type": "boolean" },
-                    "obsPort": { "type": "integer", "minimum": 1024, "maximum": 65535 },
-                    "obsHidePet": { "type": "boolean" },
+                    "language": { "type": "string", "enum": ["zh-CN", "en-US"] },
                     "liveCaptureEnabled": { "type": "boolean", "description": "Enable/open the borderless chroma-key capture window ('KuroCat Live') for Live Companion Window Capture." },
                     "liveChromaColor": { "type": "string", "enum": ["blue", "green", "magenta"], "description": "Chroma-key background color for the KuroCat Live capture window ('blue', 'green', or 'magenta')." },
-                    "liveHidePet": { "type": "boolean", "description": "Hide the desktop pet while the KuroCat Live capture window is active." },
-                    "autostart": { "type": "boolean" }
+                    "liveHidePet": { "type": "boolean", "description": "Hide the desktop pet while the KuroCat Live capture window is active." }
                 }
             }
         },
@@ -1893,8 +2060,8 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["happy", "pet", "angry", "boop", "chin", "dizzy", "curious", "sleep", "wake", "tail_pat"],
-                        "description": "Expression or animation to play immediately."
+                        "enum": ["happy", "pet", "angry", "boop", "chin", "dizzy", "curious", "sleep", "wake", "tail_pat", "mischief_press", "mischief_cling", "mischief_peek", "mischief_stretch"],
+                        "description": "Expression or animation to play. The four mischief actions use the active skin’s desktop-only illustrations and require mischiefMode to be on."
                     },
                     "text": { "type": "string", "description": "Optional floating bubble message to show with the action." },
                     "source": { "type": "string", "description": "Optional agent badge name." },
@@ -1934,6 +2101,7 @@ fn execute_tool(
             let cats = all_cats();
             ok_text(json!({
                 "activeCatId": settings.cat_breed,
+                "activeMischiefPack": crate::mischief::mischief_pack(settings.cat_breed.clone()),
                 "storagePath": cats_path().to_string_lossy(),
                 "count": cats.len(),
                 "cats": cats
@@ -2064,6 +2232,27 @@ fn execute_tool(
         }
         "get_settings" => ok_text(serde_json::to_value(load_settings()).unwrap_or(json!({}))),
         "update_settings" => {
+            const RESTRICTED_SETTINGS: &[&str] = &[
+                "obsEnabled",
+                "obsPort",
+                "obsHidePet",
+                "privacyPasswordGuard",
+                "autostart",
+                "autostartAdmin",
+                "mcpEnabled",
+                "mcpPort",
+            ];
+            let forbidden: Vec<&str> = RESTRICTED_SETTINGS
+                .iter()
+                .copied()
+                .filter(|k| args.get(*k).is_some())
+                .collect();
+            if !forbidden.is_empty() {
+                return err_text(&format!(
+                    "Security/network settings ({}) cannot be modified via MCP. Please change them directly in KuroCat's menu or tray.",
+                    forbidden.join(", ")
+                ));
+            }
             let mut s = load_settings();
             if let Some(breed) = args.get("catBreed").and_then(|v| v.as_str()) {
                 let clean = sanitize_cat_id(breed);
@@ -2087,6 +2276,33 @@ fn execute_tool(
             }
             if let Some(cc) = args.get("collarColor").and_then(|v| v.as_str()) {
                 s.collar_color = crate::config::normalize_collar_color(cc);
+            }
+            let nt_opt = args.get("nameTagText").and_then(|v| v.as_str());
+            let nm_opt = args.get("nameTagMaterial").and_then(|v| v.as_str());
+            if nt_opt.is_some() || nm_opt.is_some() {
+                if matches!(s.cat_breed.as_str(), "dafeiyu" | "ene") {
+                    return err_text("Fish collar tags are supported on cat skins. These illustrated humanoid skins have no collar attachment.");
+                }
+                let breed_id = s.cat_breed.clone();
+                let eff_locale = crate::i18n::effective_locale(&s.language);
+                let entry = s.cat_name_tags.entry(breed_id.clone()).or_insert_with(|| {
+                    crate::config::CatNameTagEntry {
+                        hidden: false,
+                        name: crate::config::default_cat_tag_name_for_locale(&breed_id, eff_locale)
+                            .to_string(),
+                        material: crate::config::default_name_tag_material(),
+                    }
+                });
+                if let Some(nt) = nt_opt {
+                    let clean = crate::config::normalize_name_tag_text(nt);
+                    if !clean.is_empty() && s.collar_color == "none" {
+                        s.collar_color = "red".to_string();
+                    }
+                    entry.name = clean;
+                }
+                if let Some(nm) = nm_opt {
+                    entry.material = crate::config::normalize_name_tag_material(nm);
+                }
             }
             if let Some(hm) = args.get("headphoneMode").and_then(|v| v.as_str()) {
                 s.headphone_mode = crate::config::normalize_headphone_mode(hm);
@@ -2112,6 +2328,25 @@ fn execute_tool(
                     .filter_map(|v| v.as_str().map(|s| s.to_string()))
                     .collect();
                 s.tail_key_ids = crate::config::normalize_tail_key_ids(&raw);
+            }
+            if let Some(enabled) = args.get("mischiefMode") {
+                let Some(enabled) = enabled.as_bool() else { return err_text("mischiefMode must be a boolean."); };
+                s.mischief_mode = enabled;
+            }
+            if let Some(b) = args.get("keyHudEnabled").and_then(Value::as_bool) {
+                s.key_hud_enabled = b;
+            }
+            if let Some(b) = args.get("shortcutHintsEnabled").and_then(Value::as_bool) {
+                s.shortcut_hints_enabled = b;
+            }
+            if let Some(mode) = args.get("musicMode").and_then(Value::as_str) {
+                s.music_mode = crate::config::normalize_music_mode(mode);
+            }
+            if let Some(mode) = args.get("tabletMode").and_then(Value::as_str) {
+                s.tablet_mode = crate::config::normalize_tablet_mode(mode);
+            }
+            if let Some(mode) = args.get("gamepadMode").and_then(Value::as_str) {
+                s.gamepad_mode = crate::config::normalize_gamepad_mode(mode);
             }
             if let Some(b) = args.get("showKeyBubbles").and_then(|v| v.as_bool()) {
                 s.show_key_bubbles = b;
@@ -2140,9 +2375,6 @@ fn execute_tool(
             if let Some(b) = args.get("clickThroughLocked").and_then(|v| v.as_bool()) {
                 s.click_through_locked = b;
             }
-            if let Some(b) = args.get("privacyPasswordGuard").and_then(|v| v.as_bool()) {
-                s.privacy_password_guard = b;
-            }
             if let Some(b) = args.get("expressionHotkeys").and_then(|v| v.as_bool()) {
                 s.expression_hotkeys = b;
             }
@@ -2158,20 +2390,6 @@ fn execute_tool(
             if let Some(lang) = args.get("language").and_then(|v| v.as_str()) {
                 s.language = crate::config::normalize_language(lang);
             }
-            if let Some(b) = args.get("obsEnabled").and_then(|v| v.as_bool()) {
-                s.obs_enabled = b;
-                if !b {
-                    s.obs_hide_pet = false;
-                }
-            }
-            if let Some(port) = args.get("obsPort").and_then(|v| v.as_u64()) {
-                if (1024..=65535).contains(&port) {
-                    s.obs_port = port as u16;
-                }
-            }
-            if let Some(b) = args.get("obsHidePet").and_then(|v| v.as_bool()) {
-                s.obs_hide_pet = s.obs_enabled && b;
-            }
             if let Some(b) = args.get("liveCaptureEnabled").and_then(|v| v.as_bool()) {
                 s.live_capture_enabled = b;
                 if !b {
@@ -2184,13 +2402,9 @@ fn execute_tool(
             if let Some(b) = args.get("liveHidePet").and_then(|v| v.as_bool()) {
                 s.live_hide_pet = s.live_capture_enabled && b;
             }
-            if let Some(b) = args.get("autostart").and_then(|v| v.as_bool()) {
-                // Never trigger UAC or alter elevated Task Scheduler autostart from an AI MCP call.
-                if !s.autostart_admin && set_windows_autostart(b).is_ok() {
-                    s.autostart = b;
-                }
+            if let Err(err) = crate::config::try_save_settings(&s) {
+                return err_text(&format!("Could not save desktop settings: {err}"));
             }
-            save_settings(&s);
             on_change();
             ok_text(serde_json::to_value(&s).unwrap_or(json!({})))
         }
@@ -2203,6 +2417,9 @@ fn execute_tool(
             let Some(ev) = parse_hook_payload(args, default_src, None, None) else {
                 return err_text("Invalid 'status'. Expected one of: working, thinking, waiting, done, error, idle.");
             };
+            if ev.kind != "status" {
+                return err_text("This tool requires a valid status.");
+            }
             on_agent_event(ev.clone());
             ok_text(json!({
                 "status": "dispatched",
@@ -2216,8 +2433,20 @@ fn execute_tool(
                 Some("MCP")
             };
             let Some(ev) = parse_hook_payload(args, default_src, None, None) else {
-                return err_text("Invalid 'action'. Expected one of: happy, pet, angry, boop, chin, dizzy, curious, sleep, wake, tail_pat.");
+                return err_text("Invalid action. Choose an action advertised by tools/list.");
             };
+            if ev.kind != "action" {
+                return err_text("This tool requires a valid action.");
+            }
+            if let Some(visit) = mischief_visit(&ev) {
+                let settings = load_settings();
+                if !settings.mischief_mode {
+                    return err_text("Mischief mode is off. Turn it on before requesting a mischievous visit.");
+                }
+                if !crate::mischief::skin_supports(&settings.cat_breed, visit) {
+                    return err_text("The active skin needs artwork for this mischievous visit. Its menu can copy an adaptation prompt.");
+                }
+            }
             on_agent_event(ev.clone());
             ok_text(json!({
                 "status": "dispatched",
@@ -2237,6 +2466,12 @@ pub fn handle_jsonrpc(
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
     let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
 
+    // A stdio client persists settings in its own process. Refresh the running pet
+    // before its next action can arrive; the storage watcher remains an offline fallback.
+    if id.is_none() && method == "notifications/ene-settings-changed" {
+        on_change();
+        return None;
+    }
     // Notifications (no id) must not receive a JSON-RPC response
     if id.is_none() || method.starts_with("notifications/") {
         return None;
@@ -2262,7 +2497,7 @@ pub fn handle_jsonrpc(
                     "name": SERVER_NAME,
                     "version": SERVER_VERSION
                 },
-                "instructions": "Use get_cat_schema to inspect the custom cat skin format (including faceShape, jawSquareness, earShape, eyeSquint, and spots[]), upsert_cat or patch_cat to customize the live desktop pet in 2D & 3D, and set_agent_status / trigger_action to animate the pet as a real-time AI coding companion."
+                "instructions": "Use get_cat_schema to inspect the custom cat skin format (including faceShape, jawSquareness, earShape, eyeSquint, and spots[]), upsert_cat or patch_cat to customize the live desktop pet in 2D & 3D, and set_agent_status / trigger_action to animate the pet as a real-time AI coding companion. list_cats includes activeMischiefPack with its artwork folder and actions. To request an available visit, enable mischiefMode and prefix its action with mischief_ in trigger_action."
             }))
         }
         "ping" => Ok(json!({})),
@@ -2294,12 +2529,14 @@ pub fn run_stdio_mcp() {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
-    let noop = || {};
+    let refresh_desktop = || {
+        let port = load_settings().mcp_port;
+        let _ = post_loopback_json(port, "/mcp", &json!({"jsonrpc":"2.0","method":"notifications/ene-settings-changed"}));
+    };
+    let delivered = std::cell::Cell::new(true);
     let forward_agent = |ev: AgentCompanionEvent| {
         let port = load_settings().mcp_port;
-        if let Ok(val) = serde_json::to_value(&ev) {
-            let _ = post_loopback_json(port, "/agent/event", &val);
-        }
+        delivered.set(serde_json::to_value(&ev).is_ok_and(|val| post_loopback_json(port, "/agent/event", &val)));
     };
 
     for line_res in stdin.lock().lines() {
@@ -2339,7 +2576,11 @@ pub fn run_stdio_mcp() {
             continue;
         }
 
-        if let Some(resp) = handle_jsonrpc(&parsed, &noop, &forward_agent) {
+        delivered.set(true);
+        if let Some(mut resp) = handle_jsonrpc(&parsed, &refresh_desktop, &forward_agent) {
+            if !delivered.get() {
+                resp["result"] = err_text("Could not deliver the event. Open the ENE desktop pet and check its MCP service.");
+            }
             let _ = writeln!(out, "{}", resp);
             let _ = out.flush();
         }
@@ -2357,10 +2598,11 @@ pub fn start_http_mcp_server<F, G>(
     F: Fn() + Send + Sync + 'static,
     G: Fn(AgentCompanionEvent) + Send + Sync + 'static,
 {
+    let actual_port = if port == 0 { 27420 } else { port };
     let on_change = Arc::new(on_change);
     let on_agent_event = Arc::new(on_agent_event);
     std::thread::spawn(move || {
-        let addr = format!("127.0.0.1:{}", port);
+        let addr = format!("127.0.0.1:{}", actual_port);
         let Ok(listener) = TcpListener::bind(&addr) else {
             return;
         };
@@ -2368,11 +2610,16 @@ pub fn start_http_mcp_server<F, G>(
             let Ok(stream) = stream_res else {
                 continue;
             };
+            if ACTIVE_MCP_CONNS.fetch_add(1, Ordering::Relaxed) >= MAX_CONCURRENT_MCP_CONNS {
+                ACTIVE_MCP_CONNS.fetch_sub(1, Ordering::Relaxed);
+                continue;
+            }
             let flag = enabled.clone();
             let notify = on_change.clone();
             let agent_cb = on_agent_event.clone();
             std::thread::spawn(move || {
-                handle_http_conn(stream, &flag, &*notify, &*agent_cb);
+                let _guard = McpConnGuard;
+                handle_http_conn(stream, actual_port, &flag, &*notify, &*agent_cb);
             });
         }
     });
@@ -2386,7 +2633,7 @@ fn write_http_response_with_headers(
     body: &str,
 ) {
     let resp = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id\r\n{}Connection: close\r\n\r\n{}",
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n{}Connection: close\r\n\r\n{}",
         status,
         content_type,
         body.as_bytes().len(),
@@ -2404,18 +2651,17 @@ fn write_http_response(stream: &mut TcpStream, status: &str, content_type: &str,
 fn read_chunked_body<R: BufRead>(reader: &mut R, max_bytes: usize) -> Result<Vec<u8>, &'static str> {
     let mut out = Vec::new();
     loop {
-        let mut size_line = String::new();
-        if reader.read_line(&mut size_line).map_err(|_| "io")? == 0 {
+        let Some(size_line) = read_line_bounded(reader, 1024)? else {
             return Err("eof");
-        }
+        };
         let hex_part = size_line.split(';').next().unwrap_or("").trim();
         let chunk_len = usize::from_str_radix(hex_part, 16).map_err(|_| "bad_chunk")?;
         if chunk_len == 0 {
-            // Drain trailing CRLF / optional trailer headers
-            loop {
-                let mut trailer = String::new();
-                if reader.read_line(&mut trailer).unwrap_or(0) == 0 || trailer.trim().is_empty() {
-                    break;
+            // Drain trailing CRLF / optional trailer headers (bounded)
+            for _ in 0..32 {
+                match read_line_bounded(reader, 1024) {
+                    Ok(Some(trailer)) if !trailer.trim().is_empty() => continue,
+                    _ => break,
                 }
             }
             return Ok(out);
@@ -2452,8 +2698,28 @@ fn read_http_body<R: BufRead>(
     Ok(buf)
 }
 
+fn sanitize_direct_agent_event(mut ev: AgentCompanionEvent) -> Option<AgentCompanionEvent> {
+    let kind_norm = ev.kind.trim().to_ascii_lowercase();
+    if !matches!(kind_norm.as_str(), "status" | "action" | "bubble") {
+        return None;
+    }
+    ev.kind = kind_norm;
+    ev.status = ev.status.as_deref().and_then(normalize_status).map(str::to_string);
+    ev.action = ev.action.as_deref().and_then(normalize_action).map(str::to_string);
+    ev.source = ev.source.as_deref().and_then(|s| clean_short_text(s, 28));
+    ev.session = ev.session.as_deref().and_then(|s| clean_short_text(s, 48));
+    ev.text = ev.text.as_deref().and_then(|s| clean_short_text(s, 72));
+    ev.tool = ev.tool.as_deref().and_then(|s| clean_short_text(s, 36));
+    ev.ttl_ms = ev.ttl_ms.map(|v| v.clamp(1_000, 300_000));
+    if ev.ts == 0 {
+        ev.ts = now_epoch_ms();
+    }
+    Some(ev)
+}
+
 fn handle_http_conn(
     mut stream: TcpStream,
+    bound_port: u16,
     enabled: &AtomicBool,
     on_change: &dyn Fn(),
     on_agent_event: &dyn Fn(AgentCompanionEvent),
@@ -2464,10 +2730,10 @@ fn handle_http_conn(
         Err(_) => return,
     });
 
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line).is_err() || request_line.is_empty() {
-        return;
-    }
+    let request_line = match read_line_bounded(&mut reader, MAX_HTTP_LINE_BYTES) {
+        Ok(Some(line)) if !line.trim().is_empty() => line,
+        _ => return,
+    };
     let parts: Vec<&str> = request_line.trim().split_whitespace().collect();
     if parts.len() < 2 {
         return;
@@ -2478,28 +2744,92 @@ fn handle_http_conn(
 
     let mut content_length: usize = 0;
     let mut is_chunked = false;
+    let mut host: Option<String> = None;
+    let mut duplicate_host = false;
+    let mut origin: Option<String> = None;
+    let mut sec_fetch_site: Option<String> = None;
+    let mut content_type: Option<String> = None;
+    let mut header_count = 0usize;
     loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header).is_err() {
+        if header_count >= MAX_HTTP_HEADER_COUNT {
+            write_http_response(
+                &mut stream,
+                "431 Request Header Fields Too Large",
+                "application/json; charset=utf-8",
+                r#"{"error":"Too many headers"}"#,
+            );
             return;
         }
+        let header = match read_line_bounded(&mut reader, MAX_HTTP_LINE_BYTES) {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err("line_too_long") => {
+                write_http_response(
+                    &mut stream,
+                    "431 Request Header Fields Too Large",
+                    "application/json; charset=utf-8",
+                    r#"{"error":"Header line too long"}"#,
+                );
+                return;
+            }
+            Err(_) => return,
+        };
         let trimmed = header.trim();
         if trimmed.is_empty() {
             break;
         }
+        header_count += 1;
         if let Some((k, v)) = trimmed.split_once(':') {
+            let val = v.trim();
             if k.eq_ignore_ascii_case("content-length") {
-                content_length = v.trim().parse().unwrap_or(0);
+                content_length = val.parse().unwrap_or(0);
             } else if k.eq_ignore_ascii_case("transfer-encoding")
-                && v.to_ascii_lowercase().contains("chunked")
+                && val.to_ascii_lowercase().contains("chunked")
             {
                 is_chunked = true;
+            } else if k.eq_ignore_ascii_case("host") {
+                if host.is_some() {
+                    duplicate_host = true;
+                } else {
+                    host = Some(val.to_string());
+                }
+            } else if k.eq_ignore_ascii_case("origin") {
+                origin = Some(val.to_string());
+            } else if k.eq_ignore_ascii_case("sec-fetch-site") {
+                sec_fetch_site = Some(val.to_string());
+            } else if k.eq_ignore_ascii_case("content-type") {
+                content_type = Some(val.to_string());
             }
         }
     }
 
+    // Block all browser-originated (CSRF / cross-origin / cross-port) and DNS-rebinding requests
+    // before handling OPTIONS, enabled checks, or any route.
+    if duplicate_host
+        || !validate_mcp_request_headers(
+            bound_port,
+            host.as_deref(),
+            origin.as_deref(),
+            sec_fetch_site.as_deref(),
+        )
+    {
+        write_http_response(
+            &mut stream,
+            "403 Forbidden",
+            "application/json; charset=utf-8",
+            r#"{"error":"Forbidden origin or host"}"#,
+        );
+        return;
+    }
+
     if method == "OPTIONS" {
-        write_http_response(&mut stream, "204 No Content", "text/plain", "");
+        write_http_response_with_headers(
+            &mut stream,
+            "405 Method Not Allowed",
+            "application/json; charset=utf-8",
+            "Allow: GET, POST, DELETE\r\n",
+            r#"{"error":"Method not allowed"}"#,
+        );
         return;
     }
 
@@ -2533,7 +2863,7 @@ fn handle_http_conn(
             &mut stream,
             "405 Method Not Allowed",
             "application/json; charset=utf-8",
-            "Allow: POST, DELETE, OPTIONS\r\n",
+            "Allow: POST, DELETE\r\n",
             r#"{"error":"Use POST /mcp for JSON-RPC requests"}"#,
         );
         return;
@@ -2545,6 +2875,15 @@ fn handle_http_conn(
     }
 
     if method == "POST" && (path == "/hook" || path == "/agent/event") {
+        if !is_json_content_type(content_type.as_deref()) {
+            write_http_response(
+                &mut stream,
+                "415 Unsupported Media Type",
+                "application/json; charset=utf-8",
+                r#"{"error":"Content-Type must be application/json"}"#,
+            );
+            return;
+        }
         let buf = match read_http_body(&mut reader, content_length, is_chunked, 512 * 1024) {
             Ok(b) => b,
             Err("too_large") => {
@@ -2588,14 +2927,13 @@ fn handle_http_conn(
 
         let dispatched = if path == "/agent/event" {
             if let Ok(mut ev) = serde_json::from_value::<AgentCompanionEvent>(parsed.clone()) {
-                if ev.ts == 0 {
-                    ev.ts = now_epoch_ms();
-                }
                 if ev.session.is_none() {
                     ev.session = session_q.clone();
                 }
-                on_agent_event(ev.clone());
-                Some(ev)
+                sanitize_direct_agent_event(ev).map(|clean| {
+                    on_agent_event(clean.clone());
+                    clean
+                })
             } else {
                 parse_hook_payload_with_session(
                     &parsed,
@@ -2634,6 +2972,15 @@ fn handle_http_conn(
     }
 
     if method == "POST" && (path == "/mcp" || path == "/") {
+        if !is_json_content_type(content_type.as_deref()) {
+            write_http_response(
+                &mut stream,
+                "415 Unsupported Media Type",
+                "application/json; charset=utf-8",
+                r#"{"error":"Content-Type must be application/json"}"#,
+            );
+            return;
+        }
         let buf = match read_http_body(&mut reader, content_length, is_chunked, 2 * 1024 * 1024) {
             Ok(b) => b,
             Err("too_large") => {
@@ -2694,6 +3041,66 @@ fn handle_http_conn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_update_settings_rejects_sensitive_security_and_obs_toggles() {
+        let noop = || {};
+        let noop_ev = |_ev: AgentCompanionEvent| {};
+        for field in [
+            "obsEnabled",
+            "obsPort",
+            "obsHidePet",
+            "privacyPasswordGuard",
+            "autostart",
+            "mcpEnabled",
+        ] {
+            let mut args = serde_json::Map::new();
+            args.insert(field.to_string(), json!(true));
+            let req = json!({
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "tools/call",
+                "params": { "name": "update_settings", "arguments": Value::Object(args) }
+            });
+            let resp = handle_jsonrpc(&req, &noop, &noop_ev).expect("response expected");
+            assert_eq!(resp["result"]["isError"], json!(true), "field {field} must be blocked");
+        }
+
+        // Also ensure those fields are not advertised in tool schema
+        let tools = tool_definitions();
+        let update = tools
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "update_settings")
+            .unwrap();
+        let props = update["inputSchema"]["properties"].as_object().unwrap();
+        for field in ["obsEnabled", "obsPort", "obsHidePet", "privacyPasswordGuard", "autostart"] {
+            assert!(!props.contains_key(field), "schema must not expose {field}");
+        }
+    }
+
+    #[test]
+    fn mischief_actions_and_fork_settings_are_advertised_and_routed() {
+        let defs = tool_definitions();
+        let props = |tool: &str| &defs.as_array().unwrap().iter().find(|def| def["name"] == tool).unwrap()["inputSchema"]["properties"];
+        let actions = props("trigger_action")["action"]["enum"].as_array().unwrap();
+        for visit in ["press", "cling", "peek", "stretch"] {
+            let action = format!("mischief_{visit}");
+            assert!(actions.contains(&json!(action)));
+            let event = parse_hook_payload(&json!({"action": action}), None, None, None).unwrap();
+            assert_eq!(mischief_visit(&event), Some(visit));
+        }
+        let ordinary = parse_hook_payload(&json!({"action":"happy"}), None, None, None).unwrap();
+        assert_eq!(mischief_visit(&ordinary), None);
+        for field in ["mischiefMode", "keyHudEnabled", "shortcutHintsEnabled", "musicMode", "nameTagText", "nameTagMaterial"] {
+            assert!(props("update_settings").get(field).is_some(), "{field}");
+        }
+        let callback = |_| panic!("An invalid call should not dispatch");
+        for (tool, args) in [("trigger_action", json!({"status":"working"})), ("set_agent_status", json!({"action":"happy"}))] {
+            assert_eq!(execute_tool(tool, &args, &|| {}, &callback)["isError"], true);
+        }
+    }
 
     #[test]
     fn parses_antigravity_lifecycle_hooks() {

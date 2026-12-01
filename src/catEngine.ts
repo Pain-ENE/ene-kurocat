@@ -1,3 +1,5 @@
+import { CatNameTag2D } from './catNameTag2d';
+import type { CatNameTagConfig } from './catNameTag';
 import {
   KEYBOARD_LAYOUTS,
   getKeyboardLayout,
@@ -333,6 +335,7 @@ export class KuroCatEngine {
   private chromaKeyBg: string | null = null;
   private embedded = false;
   private dafeiyu = new DaFeiYuRenderer();
+  private readonly nameTag2d = new CatNameTag2D();
   private ene = new EneCatgirlRenderer();
   private scruffDragVelY = 0;
   private musicActive = false;
@@ -1745,6 +1748,11 @@ export class KuroCatEngine {
     return { breed: 'ene', customSkin: null, species: 'other' };
   }
 
+  public setNameTag(config: Partial<CatNameTagConfig>): void {
+    this.nameTag2d.setConfig(config);
+    this.wakeAction();
+  }
+
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
     if (breedId !== 'dafeiyu' && this.catBreed === 'dafeiyu') {
       this.dafeiyu.releaseSprites();
@@ -3065,6 +3073,7 @@ export class KuroCatEngine {
     const activelyMousing =
       this.mouseLeftDown || this.mouseRightDown || now - this.lastMouseMoveAt < 320;
     const rawKeyPt = this.getKeyWorldCenter(spec);
+    this.nameTag2d.onTypingImpulse(rawKeyPt.x < this.kbCenterX ? -1 : 1);
     const useTail = this.shouldUseTailForKey(spec, rawKeyPt, activelyMousing, prevAnyKeyAt, now);
 
     if (this.catBreed === 'dafeiyu' || this.catBreed === 'ene') {
@@ -5139,6 +5148,28 @@ export class KuroCatEngine {
     // Layer 3: Exact measured spine-deformable cat silhouette (ears, cheeks, neck, pear belly, grounded hind feet, eyes & tiny whiskers)
     this.drawCatBody(ctx, breath, purrShift);
 
+    // Helper for 2D Cat Collar Name Tag:
+    // Normally drawn AFTER front arms so mouse-reaching/typing shoulder caps never bite into the fish tag;
+    // when paws cover the eyes (privacy mode) or hug a Churu treat stick, keep collar behind paws & treat.
+    const drawCollarNameTag = () => {
+      if (!this.nameTag2d.isCollarActive()) return;
+      const neckPt = this.spinePoint(0.38, breath);
+      this.nameTag2d.step(this.lastDt, neckPt.x + purrShift, this.scruffSwing, this.scruffAmount);
+      const chub = this.customSkin?.contour.bodyChubbiness ?? 1.0;
+      this.nameTag2d.drawCollarTag(ctx, neckPt.x + purrShift, neckPt.y, 52 * chub, this.headTilt);
+    };
+    const pawsCoverCollar =
+      (this.privacyMode && peekP < 0.25) ||
+      this.leftPaw.mode === 'privacy' ||
+      this.rightPaw.mode === 'privacy' ||
+      this.leftPaw.mode === 'groom' ||
+      this.rightPaw.mode === 'groom' ||
+      this.treatPopScale > 0.01;
+
+    if (pawsCoverCollar) {
+      drawCollarNameTag();
+    }
+
     // Layer 4: True-scale velvety cat paws (tapered idle legs / Plan A gamepad paws / edge-gripping peek paws / poking / grooming / hugging Churu treat!)
     if (!this.gamepadActive && this.tabletActive && peekP < 0.78) {
       this.drawTabletStylus(ctx, peekP);
@@ -5148,6 +5179,7 @@ export class KuroCatEngine {
     }
     this.drawPaw(ctx, this.leftPaw, breath);
     this.drawPaw(ctx, this.rightPaw, breath);
+    if (!pawsCoverCollar) drawCollarNameTag();
 
     // Layer 4.5: Alive cat comic FX (anger 💢 mark, tail-slam starburst & dust puffs, sleepy Zzz, chin hearts, groom sparkles)
     this.drawCatAliveFx(ctx, performance.now(), breath);

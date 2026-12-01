@@ -44,6 +44,11 @@ jobs:
             $rpc = Invoke-RestMethod http://127.0.0.1:27420/mcp -Method Post -ContentType application/json -Body $body
             $settings = $rpc.result.content[0].text | ConvertFrom-Json
             if ($settings.catBreed -ne 'ene') { throw "Unexpected default character" }
+            if ($settings.mischiefMode -ne $false) { throw "Unexpected mischief default" }
+            $body = '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_cats","arguments":{}}}'
+            $rpc = Invoke-RestMethod http://127.0.0.1:27420/mcp -Method Post -ContentType application/json -Body $body
+            $pack = ($rpc.result.content[0].text | ConvertFrom-Json).activeMischiefPack
+            if ((($pack.actions | Sort-Object) -join ',') -ne 'cling,peek,press,stretch') { throw "Incomplete ENE mischief pack" }
           } finally {
             Get-Process -Name "ENE-KuroCat" -ErrorAction SilentlyContinue | Stop-Process -Force
           }
@@ -75,6 +80,9 @@ jobs:
           lipo ENE-KuroCat.app/Contents/MacOS/KuroCat -verify_arch arm64 x86_64
           codesign --force --sign - ENE-KuroCat.app
           codesign --verify --deep --strict ENE-KuroCat.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' ENE-KuroCat.app/Contents/Info.plist)" = ENE-KuroCat
+          icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' ENE-KuroCat.app/Contents/Info.plist)
+          test "$icon" = ene-macos.icns && test -s "ENE-KuroCat.app/Contents/Resources/$icon"
           ditto -c -k --keepParent ENE-KuroCat.app ENE-KuroCat-macos-universal.zip
       - uses: actions/upload-artifact@v4
         with:

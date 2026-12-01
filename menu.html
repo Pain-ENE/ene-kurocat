@@ -309,6 +309,21 @@
 
         <!-- Tab 2: Interaction (Zero-scroll collapsible cards) -->
         <div class="tab-panel hidden" data-tab-panel="interact">
+          <section class="menu-card" id="mischief-card">
+            <button class="toggle-row" type="button" data-action="mischief-toggle" id="sw-mischief" role="switch" aria-checked="false">
+              <span class="toggle-label-wrap"><span class="toggle-label" data-i18n="menu.mischief_title"></span></span>
+              <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+            </button>
+            <p class="mischief-hint" data-i18n="menu.mischief_hint"></p>
+            <div class="mischief-actions">
+              <button type="button" class="seg-btn" data-action="mischief-preview" data-mischief-pose="press" data-i18n="menu.mischief_press"></button>
+              <button type="button" class="seg-btn" data-action="mischief-preview" data-mischief-pose="cling" data-i18n="menu.mischief_cling"></button>
+              <button type="button" class="seg-btn" data-action="mischief-preview" data-mischief-pose="peek" data-i18n="menu.mischief_peek"></button>
+              <button type="button" class="seg-btn" data-action="mischief-preview" data-mischief-pose="stretch" data-i18n="menu.mischief_stretch"></button>
+            </div>
+            <button type="button" class="mcp-copy-btn mischief-copy" data-action="mischief-copy" data-i18n="menu.mischief_copy"></button>
+            <span role="status" aria-live="polite" id="mischief-status"></span>
+          </section>
           <!-- Card 1: Keyboard Layout & Orientation (Collapsible, default collapsed for zero-scroll Tab 2) -->
           <section class="menu-card collapsible-section is-collapsed" id="keyboard-card" data-collapse-card="keyboard">
             <button

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -335,6 +336,97 @@ pub fn normalize_collar_color(raw: &str) -> String {
     }
 }
 
+pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static str {
+    let is_zh = locale
+        .trim()
+        .replace('_', "-")
+        .to_ascii_lowercase()
+        .split('-')
+        .next()
+        .is_some_and(|primary| primary == "zh");
+    if is_zh {
+        match cat_id {
+            "black" => "Kuro",
+            "ragdoll" => "朵朵",
+            "orange-tabby" => "大橘",
+            "calico" => "花卷",
+            "tuxedo" => "奥利奥",
+            "siamese" => "煤球",
+            _ => "",
+        }
+    } else {
+        match cat_id {
+            "black" => "Kuro",
+            "ragdoll" => "Latte",
+            "orange-tabby" => "Mango",
+            "calico" => "Mochi",
+            "tuxedo" => "Oreo",
+            "siamese" => "Mocha",
+            _ => "",
+        }
+    }
+}
+
+pub fn normalize_name_tag_text(raw: &str) -> String {
+    let collapsed = raw
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    collapsed.chars().take(8).collect()
+}
+
+pub fn default_name_tag_material() -> String {
+    "silver".to_string()
+}
+
+pub fn normalize_name_tag_material(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "gold" => "gold".to_string(),
+        "silver" => "silver".to_string(),
+        "rose" => "rose".to_string(),
+        "cobalt" => "cobalt".to_string(),
+        "obsidian" => "obsidian".to_string(),
+        "cream" => "cream".to_string(),
+        "crimson" => "crimson".to_string(),
+        _ => "silver".to_string(),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatNameTagEntry {
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_name_tag_material")]
+    pub material: String,
+}
+
+pub fn normalize_cat_name_tags(
+    raw: BTreeMap<String, CatNameTagEntry>,
+) -> BTreeMap<String, CatNameTagEntry> {
+    let mut out = BTreeMap::new();
+    for (k, v) in raw {
+        if out.len() >= 128 {
+            break;
+        }
+        let id = k.trim().to_string();
+        if id.is_empty() || id == "dafeiyu" {
+            continue;
+        }
+        out.insert(
+            id,
+            CatNameTagEntry {
+                hidden: v.hidden,
+                name: normalize_name_tag_text(&v.name),
+                material: normalize_name_tag_material(&v.material),
+            },
+        );
+    }
+    out
+}
+
 pub fn default_headphone_mode() -> String {
     "off".to_string()
 }
@@ -507,6 +599,8 @@ pub struct AppSettings {
     pub yield_on_fullscreen: bool,
     pub click_through_locked: bool,
     pub show_key_bubbles: bool,
+    #[serde(default)]
+    pub mischief_mode: bool,
     pub sound_enabled: bool,
     #[serde(default)]
     pub idle_purr_enabled: bool,
@@ -562,6 +656,8 @@ pub struct AppSettings {
     pub render_mode: String,
     #[serde(default = "default_collar_color")]
     pub collar_color: String,
+    #[serde(default)]
+    pub cat_name_tags: BTreeMap<String, CatNameTagEntry>,
     #[serde(default = "default_headphone_mode")]
     pub headphone_mode: String,
     #[serde(default = "default_tablet_mode")]
@@ -601,6 +697,7 @@ impl Default for AppSettings {
             yield_on_fullscreen: false,
             click_through_locked: false,
             show_key_bubbles: true,
+            mischief_mode: false,
             sound_enabled: true,
             idle_purr_enabled: false,
             typing_sound_enabled: false,
@@ -629,6 +726,7 @@ impl Default for AppSettings {
             live_hide_pet: false,
             render_mode: default_render_mode(),
             collar_color: default_collar_color(),
+            cat_name_tags: BTreeMap::new(),
             headphone_mode: default_headphone_mode(),
             tablet_mode: default_tablet_mode(),
             gamepad_mode: default_gamepad_mode(),
@@ -690,6 +788,7 @@ pub fn load_settings() -> AppSettings {
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
             parsed.render_mode = normalize_render_mode(&parsed.render_mode);
             parsed.live_chroma_color = normalize_live_chroma_color(&parsed.live_chroma_color);
+            parsed.cat_name_tags = normalize_cat_name_tags(parsed.cat_name_tags);
             parsed.collar_color = normalize_collar_color(&parsed.collar_color);
             parsed.headphone_mode = normalize_headphone_mode(&parsed.headphone_mode);
             parsed.tablet_mode = normalize_tablet_mode(&parsed.tablet_mode);

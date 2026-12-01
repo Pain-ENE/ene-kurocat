@@ -235,9 +235,9 @@ KuroCat ships a zero-dependency **Stdio** and local **Streamable HTTP (`127.0.0.
 | `patch_cat` | Fine-tune an existing or built-in cat partially |
 | `switch_cat` | Immediately switch the active desktop pet by ID |
 | `delete_cat` | Remove a custom cat (or reset an overridden built-in skin) |
-| `get_settings` / `update_settings` | Read or update scale, opacity, keyboard layout, bubbles, purring, click-through &amp; autostart |
+| `get_settings` / `update_settings` | Update scale, music, key hints, fish collar engraving and mischief mode |
 | `set_agent_status` | Sync AI coding agent state (thinking, coding, running command, waiting, error, done) |
-| `trigger_action` | Trigger interactive desktop animations (`pet`, `happy`, `angry`, `curious`, `sleep`, `wake`, `tail_pat`) |
+| `trigger_action` | Play an expression or request `mischief_press`, `mischief_cling`, `mischief_peek` or `mischief_stretch` when enabled |
 
 Custom skins are stored in `%APPDATA%\kuro-cat-pet\cats.json` (Windows) or `~/Library/Application Support/kuro-cat-pet/cats.json` (macOS) with live hot-reload.
 

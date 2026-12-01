@@ -1,4 +1,6 @@
+import { buildNameTagConfigForCat, type CatNameTagMap } from './catNameTag';
 import './style.css';
+import { mischiefController, play as playMischief, poses as mischiefPoses, type MischiefPose } from './mischief';
 import type { PadPoint } from './trackpad';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
@@ -59,6 +61,7 @@ interface AppSettings {
   autostart: boolean;
   autostartAdmin?: boolean;
   catBreed: string;
+  mischiefMode?: boolean;
   laoWuHandover?: boolean;
   mcpEnabled: boolean;
   mcpPort: number;
@@ -77,6 +80,7 @@ interface AppSettings {
   liveHidePet?: boolean;
   renderMode?: DesktopRenderMode;
   collarColor?: CollarColorId;
+  catNameTags?: CatNameTagMap;
   headphoneMode?: HeadphoneMode;
   tabletMode?: 'auto' | 'mouse' | 'tablet';
   gamepadMode?: 'auto' | 'off' | 'on';
@@ -146,7 +150,7 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '5.1.5';
+let appVersion = '5.1.8';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
@@ -436,6 +440,7 @@ let padUnavailable = false;
 let active3d = false;
 let privacyActive = false;
 let gameActive = false;
+const mischief = mischiefController(() => settings, () => privacyActive || gameActive || document.hidden);
 let gpuEcoActive = false;
 let tabletActive = false;
 let gamepadActive = false;
@@ -634,6 +639,10 @@ function syncEngine3DState(): void {
     engine3d.setCatSkin(activeCat);
   }
   engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
+  engine3d.setNameTag(buildNameTagConfigForCat({
+    catId: activeCat?.id, customCatName: activeCat?.name, builtin: activeCat?.builtin,
+    collarColor: collar, catNameTags: settings.catNameTags, locale: settings.language,
+  }));
   engine3d.setHeadphones(shouldWearHeadphonesNow());
   engine3d.setTabletActive(shouldUseTabletNow());
   engine3d.setGamepadActive(shouldUseGamepadNow());
@@ -851,6 +860,7 @@ function applyPetOpacity(opacityVal: number | undefined): void {
 let adminStatus: { supported: boolean; elevated: boolean } = { supported: false, elevated: false };
 
 function syncMenuUI(): void {
+  mischief.sync();
   setActiveLocale(settings.language, resolvedBackendLocale);
   applyDomTranslations();
 
@@ -1055,6 +1065,10 @@ function syncMenuUI(): void {
     !peekingNow;
 
   engine.setCatAppearance(nextCatId, activeCat);
+  engine.setNameTag(buildNameTagConfigForCat({
+    catId: activeCat?.id, customCatName: activeCat?.name, builtin: activeCat?.builtin,
+    collarColor: collarColor, catNameTags: settings.catNameTags, locale: settings.language,
+  }));
   if (!allowHandover || !wants3DNow()) {
     engine3d?.cancelHandover();
   } else if (
@@ -1610,6 +1624,12 @@ async function bootstrap(): Promise<void> {
     console.error('Failed to load settings or cats:', err);
   }
 
+  await listen<boolean>('mischief-visibility', ev => mischief.visibility(ev.payload));
+  await listen<MischiefPose>('mischief-action', ev => {
+    if (settings.mischiefMode && mischiefPoses.includes(ev.payload) && !privacyActive && !gameActive) {
+      void playMischief(settings.catBreed, ev.payload).catch(console.warn);
+    }
+  });
   await listen<UpdateProgressEvent>('kuro-update-status', (ev) => {
     handleUpdateProgressEvent(ev.payload, false);
   });
@@ -1988,8 +2008,10 @@ async function bootstrap(): Promise<void> {
 
   await listen<InputEvent>('kuro-input', (ev) => {
     const p = ev.payload;
+    if (p.kind !== 'mouseMove' || performance.now() - lastAgentMouseInputAt >= 180) mischief.input();
     switch (p.kind) {
       case 'keyDown':
+        if (p.vk === 27 && !p.repeat) mischief.stop();
         agentCompanion.notifyRealUserInput();
         if (treatModeActive && p.vk === 27) {
           cleanupTreatModeDesktop(true);

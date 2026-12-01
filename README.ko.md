@@ -212,9 +212,9 @@ brew install --cask qianyiai/tap/kurocat
 | `patch_cat` | 기존 또는 기본 스킨 부분 미세 조정 |
 | `switch_cat` | ID로 데스크톱 캐릭터 즉시 전환 |
 | `delete_cat` | 커스텀 고양이 삭제 (또는 기본 스킨 초기화) |
-| `get_settings` / `update_settings` | 크기, 투명도, 키보드 배열, 버블, 골골송, 클릭 투과, 자동 실행 설정 변경 |
+| `get_settings` / `update_settings` | 크기, 음악, 키 힌트, 물고기 이름표, 장난 모드 설정 변경 |
 | `set_agent_status` | AI 코딩 에이전트 상태 (생각/코딩/명령 실행/대기/오류/완료) 동기화 |
-| `trigger_action` | 쓰다듬기·기쁨·화남·낮잠 등 인터랙션 애니메이션 실행 |
+| `trigger_action` | 표정 재생. 장난 모드를 켜면 `mischief_press`, `mischief_cling`, `mischief_peek`, `mischief_stretch` 사용 가능 |
 
 </details>
 

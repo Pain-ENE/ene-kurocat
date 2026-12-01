@@ -13,6 +13,7 @@ mod mac_keycodes;
 #[cfg(target_os = "macos")]
 mod macos_window;
 mod mcp;
+mod mischief;
 mod music_detect;
 mod obs;
 mod privacy;
@@ -3382,6 +3383,7 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         hide_pet_changed,
         live_needs_sync,
         lang_changed,
+        hud_changed,
     ) = {
         let mut s = state.settings.lock().unwrap();
         let disk_settings = load_settings();
@@ -3400,8 +3402,9 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         let display_changed = s.windows_display_id != disk_settings.windows_display_id;
         #[cfg(all(not(windows), not(target_os = "macos")))]
         let display_changed = false;
+        let hud_changed = s.key_hud_enabled != disk_settings.key_hud_enabled;
         *s = disk_settings.clone();
-        (disk_settings, sc, tc, display_changed, hpc, lns, lc)
+        (disk_settings, sc, tc, display_changed, hpc, lns, lc, hud_changed)
     };
     state
         .mcp_enabled
@@ -3420,6 +3423,9 @@ pub fn reload_and_emit_all(app: &AppHandle) {
     }
     if hide_pet_changed && !state.paused_guard.load(Ordering::Relaxed) {
         set_pet_visible(app, !should_hide_desktop_pet(&disk_settings));
+    }
+    if hud_changed {
+        sync_key_hud_window(app, disk_settings.key_hud_enabled && !state.paused_guard.load(Ordering::Relaxed));
     }
     tray::sync_checkmarks(&disk_settings);
     if lang_changed {
@@ -5855,7 +5861,9 @@ fn start_hit_test_loop(
                 .lock()
                 .map(|g| g.clone())
                 .unwrap_or_else(|_| "none".to_string());
-            let (over_interactive, raw_over_cat) = if cur_peek == "left" || cur_peek == "right" {
+            let (over_interactive, raw_over_cat) = if mischief::visible() {
+                (false, false)
+            } else if cur_peek == "left" || cur_peek == "right" {
                 if inside {
                     is_over_interactive_silhouette(rx, ry, layout_str, &cur_peek)
                 } else {
@@ -5971,7 +5979,7 @@ fn start_hit_test_loop(
             let win_drag_armed = false;
 
             #[cfg(not(target_os = "linux"))]
-            let should_ignore = if is_drag || win_drag_armed || over_banner || over_tail_picker || is_treat {
+            let should_ignore = if mischief::visible() { true } else if is_drag || win_drag_armed || over_banner || over_tail_picker || is_treat {
                 false
             } else if effective_locked {
                 true
@@ -7220,6 +7228,13 @@ pub fn run() {
                     reload_and_emit_all(&http_handle);
                 },
                 move |ev| {
+                    if let Some(visit) = mcp::mischief_visit(&ev) {
+                        let state = agent_handle.state::<AppState>();
+                        if state.settings.lock().unwrap().mischief_mode && !state.paused_guard.load(Ordering::Relaxed) {
+                            let _ = agent_handle.emit_to("main", "mischief-action", visit);
+                        }
+                        return;
+                    }
                     let _ = agent_handle.emit("kuro-agent-event", &ev);
                     if let Ok(raw) = serde_json::to_string(&ev) {
                         obs::broadcast_raw("agentEvent", &raw);
@@ -7361,6 +7376,11 @@ pub fn run() {
             get_resolved_locale,
             trim_idle_memory,
             get_cats,
+            mischief::mischief_pack,
+            mischief::mischief_image,
+            mischief::mischief_play,
+            mischief::mischief_ready,
+            mischief::mischief_stop,
             get_game_active,
             get_tablet_active,
             get_gamepad_active,

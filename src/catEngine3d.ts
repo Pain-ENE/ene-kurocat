@@ -1,3 +1,5 @@
+import type { CatNameTagConfig } from './catNameTag';
+import { CatNameTag3D } from './catNameTag3d';
 import * as THREE from 'three';
 import {
   resolveCatContour,
@@ -985,6 +987,7 @@ export class KuroCatEngine3D {
   private readonly bellGroup = new THREE.Group();
   private readonly collarY = 1.32;
   private readonly collarR: number;
+  private readonly nameTag3d: CatNameTag3D;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
   private readonly eyes: Array<{
@@ -1513,6 +1516,8 @@ export class KuroCatEngine3D {
 
     // 3) Optional 3D Collar + Swinging Gold Bell (off by default to stay 100% pure original KuroCat!)
     this.collarR = this.radiusAtY(this.collarY);
+    this.nameTag3d = new CatNameTag3D(this.collarR);
+    this.catRoot.add(this.nameTag3d.collarTagRoot);
     const COLLAR_LIFT = 0.055;
     this.collarMat = withTowardEye(
       new THREE.MeshBasicMaterial({ color: '#d9483b' }),
@@ -2789,6 +2794,7 @@ export class KuroCatEngine3D {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.nameTag3d.dispose();
     this.cancelHandover();
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.stop();
@@ -2997,6 +3003,7 @@ export class KuroCatEngine3D {
     if (this.renderStyle === style) return;
     if (this.film) this.cancelHandover();
     this.renderStyle = style;
+    this.nameTag3d.setRenderStyle3D(style === '3d');
     const is3d = style === '3d' ? 1 : 0;
     for (const m of this.headsetShaderMats) {
       m.uniforms.uIs3D.value = is3d;
@@ -3225,13 +3232,50 @@ export class KuroCatEngine3D {
 
   public setCollar(id: CollarColorId): void {
     this.collarId = id;
-    if (id === 'none') {
+    if (id === 'none' || this.nameTag3d.isCollarTagActive()) {
       this.collarGroup.visible = false;
     } else {
       this.collarGroup.visible = true;
       this.collarMat.color.set(COLLAR_COLORS[id]);
       this.placeHeadAndCollar();
     }
+  }
+
+  public setNameTag(config: Partial<CatNameTagConfig>): void {
+    this.nameTag3d.setConfig(config);
+    if (this.nameTag3d.isCollarTagActive()) {
+      this.collarGroup.visible = false;
+    } else {
+      this.collarGroup.visible = this.collarId !== 'none';
+      if (this.collarGroup.visible) {
+        this.collarMat.color.set(COLLAR_COLORS[this.collarId as Exclude<CollarColorId, 'none'>]);
+      }
+    }
+    this.placeHeadAndCollar();
+    this.updateNameTag3D(1 / 60);
+    this.wakeRendering();
+  }
+
+  private updateNameTag3D(dt: number): void {
+    const y = this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
+    const w = this.spineWeight(y);
+    const dw = (this.spineWeight(y + 0.01) - this.spineWeight(y - 0.01)) / 0.02;
+    this.nameTag3d.update({
+      dt,
+      collarY: y,
+      collarRadiusAtY: this.radiusAtY(y),
+      spineWeight: w,
+      spineSlope: dw,
+      sinkWeight: this.sinkWeight(y),
+      bendX: this.bend.x,
+      bendZ: this.bend.z,
+      squash: this.bend.squash,
+      bellySwell: this.bend.bellySwell,
+      bodyChubbiness: this.currentContour.bodyChubbiness,
+      sleepAmt: this.sleepAmt,
+      scruffAmt: this.scruffAmt,
+      scruffSwing: this.scruffSwing,
+    });
   }
 
   public setHeadphones(active: boolean): void {
@@ -4094,6 +4138,7 @@ export class KuroCatEngine3D {
 
     this.sSquash.kick(0.32);
     this.sPitch.kick(0.75);
+    this.nameTag3d.onTypingImpulse(paw.side);
     if (this.showKeyBubbles) {
       this.spawnKeyPopup(k.spec.id, k.spec.bubble || k.spec.label || k.spec.id, paw.side);
     }
@@ -5734,6 +5779,7 @@ export class KuroCatEngine3D {
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
     this.placeHeadAndCollar();
+    if (this.nameTag3d.isCollarTagActive()) this.updateNameTag3D(dt);
 
     // Sync 3D yawn & angry "老吴~" feline "ω"-lipped yowl mouth (wide open on "老", pursing into rounded "O" on "吴~").
     // Note: tailYowlAmt NEVER closes the eyes so angry V-eyes stay fierce & wide open.
